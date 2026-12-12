@@ -217,13 +217,11 @@ export default function EmployeeDashboard() {
     if (gpsLoading) return 'gps_loading';
     if (gpsError) return gpsError.includes('denied') ? 'permission_denied' : 'gps_error';
     if (!position) return 'gps_loading';
-    if (!currentSite) return 'outside_radius';
-    if (currentSite.geo_fencing_enabled && distance !== null && !isInsideRadius) return 'outside_radius';
+    // Check-in/out is allowed from any location; the nearest site is marked.
     return 'ready_checkin';
-  }, [gpsLoading, gpsError, position, currentSite, distance, isInsideRadius]);
+  }, [gpsLoading, gpsError, position]);
 
   const handleCheckIn = useCallback(async () => {
-    if (!currentSite) return;
     if (!position) return;
     setActionLoading(true);
     setActionError(null);
@@ -233,11 +231,16 @@ export default function EmployeeDashboard() {
         latitude: position?.latitude,
         longitude: position?.longitude,
         accuracy: position?.accuracy,
-        site_id: currentSite.id,
+        site_id: currentSite?.id || undefined,
         device_info: navigator.userAgent,
       };
       const result = await checkIn(payload);
-      setActionSuccess('Checked in successfully!');
+      const nearestSite = result?.site;
+      setActionSuccess(
+        nearestSite
+          ? `Checked in at ${nearestSite.name}${result.distance != null ? ` (${Number(result.distance).toFixed(1)}m away)` : ''}.`
+          : (result?.message || 'Checked in successfully!')
+      );
       await loadTodayAttendance();
     } catch (e) {
       const data = e?.response?.data;

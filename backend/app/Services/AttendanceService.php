@@ -136,37 +136,10 @@ class AttendanceService
         );
 
         $allowedRadius = $site->allowed_radius ?? 100;
+        $accuracy = $data['accuracy'] ?? null;
 
-        if ($site->geo_fencing_enabled) {
-            if ($distance > $allowedRadius) {
-                return [
-                    'success' => false,
-                    'message' => "You are " . round($distance) . "m away from the assigned site. Move within {$allowedRadius}m radius to check in.",
-                    'data' => [
-                        'distance' => round($distance, 2),
-                        'allowed_radius' => $allowedRadius,
-                    ],
-                    'status' => 403,
-                ];
-            }
-
-            $accuracy = $data['accuracy'] ?? null;
-            $maxAccuracy = max($allowedRadius, 100);
-            if ($accuracy === null || $accuracy > $maxAccuracy) {
-                return [
-                    'success' => false,
-                    'message' => 'GPS accuracy is too low (' . round($accuracy ?? 0) . 'm). Move to an open area with better GPS signal.',
-                    'data' => [
-                        'accuracy' => $accuracy,
-                        'max_accuracy' => $maxAccuracy,
-                    ],
-                    'status' => 403,
-                ];
-            }
-        } else {
-            $accuracy = $data['accuracy'] ?? null;
-        }
-
+        // Location is never a hard block: check-in is allowed from any location.
+        // The nearest site is marked and distance/verification are recorded.
         $locationVerified = $this->geoLocation->isWithinRadius($distance, $allowedRadius);
 
         // Detect late check-in based on shift
@@ -226,11 +199,21 @@ class AttendanceService
 
         $attendance = Attendance::create($attendanceData);
 
+        $message = 'Checked in successfully';
+        if ($isLate) {
+            $message .= ' (Late by ' . $lateMinutes . ' minutes)';
+        }
+        $message .= ' at nearest site ' . $site->name . ' (' . round($distance) . 'm away).';
+
         return [
             'success' => true,
-            'message' => 'Checked in successfully' . ($isLate ? ' (Late by ' . $lateMinutes . ' minutes)' : ''),
+            'message' => $message,
             'data' => [
-                'attendance' => $attendance,
+                'attendance' => $attendance->fresh(['site', 'checkoutSite']),
+                'site' => [
+                    'id' => $site->id,
+                    'name' => $site->name,
+                ],
                 'distance' => round($distance, 2),
                 'allowed_radius' => $allowedRadius,
                 'location_verified' => $locationVerified,
@@ -367,9 +350,11 @@ class AttendanceService
     /**
      * Resolve the site used for a check-in.
      *
-     * When coordinates are supplied, the closest of the employee's assigned
-     * active sites is used. This is what makes multi-site assignments work:
-     * an employee at site A is measured against A, and at site B against B.
+     * Prefers the closest of the employee's assigned active sites (so
+     * multi-site assignments still map to the right site). If the employee
+     * has no usable assigned site, falls back to the nearest active site
+     * globally so check-in can be recorded from any location while still
+     * marking the nearest site.
      */
     public function validateCheckInPrerequisites(
         Employee $employee,
@@ -387,15 +372,16 @@ class AttendanceService
         if ($latitude !== null && $longitude !== null) {
             $nearest = $this->assignmentService->getNearestAssignedSite($employee, $latitude, $longitude);
 
+            // Fallback: no usable assigned site — mark the nearest active site globally.
             if (!$nearest) {
-                $hasAssignments = $employee->employeeSites()->exists();
+                $nearest = $this->findNearestActiveSite($latitude, $longitude);
+            }
 
+            if (!$nearest) {
                 return [
                     'success' => false,
-                    'message' => $hasAssignments
-                        ? 'None of your assigned sites are active or have GPS coordinates configured. Contact your administrator.'
-                        : 'You are not assigned to any site. Contact your administrator.',
-                    'status' => $hasAssignments ? 500 : 403,
+                    'message' => 'No active site with GPS coordinates is configured. Contact your administrator.',
+                    'status' => 500,
                 ];
             }
 
@@ -409,21 +395,30 @@ class AttendanceService
         // Fallback for callers that have no GPS coordinates yet.
         $assignment = $this->assignmentService->getAssignmentsWithUsableSites($employee)->first();
 
-        if (!$assignment || !$assignment->site) {
-            $hasAssignments = $employee->employeeSites()->exists();
-
+        if ($assignment && $assignment->site) {
             return [
-                'success' => false,
-                'message' => $hasAssignments
-                    ? 'None of your assigned sites are active or have GPS coordinates configured. Contact your administrator.'
-                    : 'You are not assigned to any site. Contact your administrator.',
-                'status' => $hasAssignments ? 500 : 403,
+                'success' => true,
+                'site' => $assignment->site,
+            ];
+        }
+
+        $site = Site::query()
+            ->where('status', 'Active')
+            ->whereNotNull('latitude')
+            ->whereNotNull('longitude')
+            ->first();
+
+        if ($site) {
+            return [
+                'success' => true,
+                'site' => $site,
             ];
         }
 
         return [
-            'success' => true,
-            'site' => $assignment->site,
+            'success' => false,
+            'message' => 'No active site with GPS coordinates is configured. Contact your administrator.',
+            'status' => 500,
         ];
     }
 

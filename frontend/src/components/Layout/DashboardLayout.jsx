@@ -67,6 +67,7 @@ import BankReconciliationPage from '../../pages/Finance/BankReconciliationPage';
 import FinanceReportsPage from '../../pages/Finance/FinanceReportsPage';
 import Sites from '@/pages/Sites/Sites';
 import SiteDetail from '@/pages/Sites/SiteDetail';
+import SiteAssignments from '@/pages/Sites/SiteAssignments';
 import Buildings from '@/pages/Buildings/Buildings';
 import FireExtinguishers from '@/pages/FireExtinguishers/FireExtinguishers';
 import QuotationsPage from '@/pages/Quotations/QuotationsPage';
@@ -626,6 +627,17 @@ export default function DashboardLayout() {
               <Route path="permissions-list/:id/edit" element={<PermissionForm />} />
               <Route path="sites" element={<Sites />} />
               <Route path="sites/:id" element={<SiteDetail />} />
+              <Route
+                path="site-assignments"
+                element={
+                  <PermissionGuard
+                    permission="sites.assign"
+                    fallback={<AccessDenied title="Site Assignments" permission="sites.assign" />}
+                  >
+                    <SiteAssignments />
+                  </PermissionGuard>
+                }
+              />
               <Route path="buildings" element={<Buildings />} />
               <Route path="extinguishers" element={<FireExtinguishers />} />
               <Route path="quotations" element={<QuotationsPage />} />
