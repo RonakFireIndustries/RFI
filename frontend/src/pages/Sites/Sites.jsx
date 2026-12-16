@@ -81,20 +81,37 @@ export default function Sites() {
       params.set('per_page', String(perPage));
 
       const res = await api.get(`/sites?${params.toString()}`);
+      // api.js unwraps {success,message,data} responses, so res.data is usually
+      // the inner payload: { sites: [...], pagination: {...} }.
       const payload = res.data;
-      const list = Array.isArray(payload?.data?.sites)
-        ? payload.data.sites
-        : Array.isArray(payload?.data)
-          ? payload.data
-          : [];
-      const pageMeta = payload?.data?.pagination || payload?.pagination || {};
+      const container = payload?.data && typeof payload.data === 'object' && !Array.isArray(payload.data)
+        ? payload.data
+        : payload;
+
+      const rawSites = container?.sites;
+      const list = Array.isArray(rawSites)
+        ? rawSites
+        : Array.isArray(rawSites?.data)
+          ? rawSites.data
+          : Array.isArray(container)
+            ? container
+            : Array.isArray(payload?.sites)
+              ? payload.sites
+              : [];
+
+      const pageMeta =
+        container?.pagination
+        || rawSites?.meta
+        || payload?.pagination
+        || payload?.data?.pagination
+        || {};
 
       useSiteStore.setState({ items: list, loading: false, error: null });
       setPagination({
-        total: pageMeta.total ?? list.length,
-        per_page: pageMeta.per_page ?? perPage,
-        current_page: pageMeta.current_page ?? page,
-        last_page: pageMeta.last_page ?? 1,
+        total: Number(pageMeta.total ?? list.length),
+        per_page: Number(pageMeta.per_page ?? perPage),
+        current_page: Number(pageMeta.current_page ?? page),
+        last_page: Number(pageMeta.last_page ?? 1),
       });
     } catch (err) {
       useSiteStore.setState({ items: [], loading: false, error: err });

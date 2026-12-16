@@ -32,7 +32,7 @@ class SearchController extends Controller
         }
 
         try {
-            return $user->can($permission);
+            return (bool) $user->can($permission);
         } catch (\Throwable $e) {
             return false;
         }
@@ -53,8 +53,16 @@ class SearchController extends Controller
         $safe = $this->escapeLike($query);
         $results = [];
 
-        // Sites
-        if ($this->can($request, 'sites.view')) {
+        $run = function (callable $fn) {
+            try {
+                $fn();
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        };
+
+        $run(function () use ($request, $safe, &$results) {
+            if (! $this->can($request, 'sites.view')) return;
             $sites = Site::query()
                 ->where(function ($q) use ($safe) {
                     $q->where('name', 'like', "%{$safe}%")
@@ -74,10 +82,10 @@ class SearchController extends Controller
                     'url' => "/dashboard/sites/{$site->id}",
                 ];
             }
-        }
+        });
 
-        // Employees
-        if ($this->can($request, 'employees.view')) {
+        $run(function () use ($request, $safe, &$results) {
+            if (! $this->can($request, 'employees.view')) return;
             $employees = Employee::query()
                 ->where(function ($q) use ($safe) {
                     $q->where('full_name', 'like', "%{$safe}%")
@@ -96,10 +104,10 @@ class SearchController extends Controller
                     'url' => "/dashboard/employees/{$employee->id}",
                 ];
             }
-        }
+        });
 
-        // Buildings
-        if ($this->can($request, 'buildings.view')) {
+        $run(function () use ($request, $safe, &$results) {
+            if (! $this->can($request, 'buildings.view')) return;
             $buildings = Building::query()
                 ->where(function ($q) use ($safe) {
                     $q->where('name', 'like', "%{$safe}%")
@@ -121,10 +129,10 @@ class SearchController extends Controller
                     'url' => "/dashboard/buildings/{$building->id}",
                 ];
             }
-        }
+        });
 
-        // Quotations
-        if ($this->can($request, 'quotations.view')) {
+        $run(function () use ($request, $safe, &$results) {
+            if (! $this->can($request, 'quotations.view')) return;
             $quotations = Quotation::query()
                 ->where(function ($q) use ($safe) {
                     $q->where('quotation_no', 'like', "%{$safe}%")
@@ -142,10 +150,10 @@ class SearchController extends Controller
                     'url' => '/dashboard/quotations',
                 ];
             }
-        }
+        });
 
-        // Customers (party ledgers under Sundry Debtors)
-        if ($this->can($request, 'accounting.view')) {
+        $run(function () use ($request, $safe, &$results) {
+            if (! $this->can($request, 'accounting.view')) return;
             $customers = LedgerAccount::where('party_type', 'customer')
                 ->where(function ($q) use ($safe) {
                     $q->where('name', 'like', "%{$safe}%")
@@ -165,7 +173,6 @@ class SearchController extends Controller
                 ];
             }
 
-            // Suppliers (party ledgers under Sundry Creditors)
             $suppliers = LedgerAccount::where('party_type', 'supplier')
                 ->where(function ($q) use ($safe) {
                     $q->where('name', 'like', "%{$safe}%")
@@ -184,10 +191,10 @@ class SearchController extends Controller
                     'url' => '/dashboard/accounting/ledgers',
                 ];
             }
-        }
+        });
 
-        // Products
-        if ($this->can($request, 'products.view')) {
+        $run(function () use ($request, $safe, &$results) {
+            if (! $this->can($request, 'products.view')) return;
             $products = Product::where('name', 'like', "%{$safe}%")
                 ->orWhere('sku', 'like', "%{$safe}%")
                 ->limit(5)
@@ -202,10 +209,10 @@ class SearchController extends Controller
                     'url' => "/dashboard/products/{$p->id}",
                 ];
             }
-        }
+        });
 
-        // Invoices
-        if ($this->can($request, 'invoices.view')) {
+        $run(function () use ($request, $safe, &$results) {
+            if (! $this->can($request, 'invoices.view')) return;
             $invoices = Invoice::where('invoice_number', 'like', "%{$safe}%")
                 ->limit(5)
                 ->get();
@@ -219,10 +226,10 @@ class SearchController extends Controller
                     'url' => "/dashboard/invoices/{$i->id}",
                 ];
             }
-        }
+        });
 
-        // Sales Orders
-        if ($this->can($request, 'sales-orders.view')) {
+        $run(function () use ($request, $safe, &$results) {
+            if (! $this->can($request, 'sales-orders.view')) return;
             $salesOrders = SalesOrder::where('order_number', 'like', "%{$safe}%")
                 ->limit(5)
                 ->get();
@@ -236,10 +243,10 @@ class SearchController extends Controller
                     'url' => "/dashboard/sales/{$so->id}",
                 ];
             }
-        }
+        });
 
-        // Purchase Orders
-        if ($this->can($request, 'purchase-orders.view')) {
+        $run(function () use ($request, $safe, &$results) {
+            if (! $this->can($request, 'purchase-orders.view')) return;
             $purchaseOrders = PurchaseOrder::where('po_number', 'like', "%{$safe}%")
                 ->limit(5)
                 ->get();
@@ -253,10 +260,10 @@ class SearchController extends Controller
                     'url' => "/dashboard/purchases/{$po->id}",
                 ];
             }
-        }
+        });
 
-        // Site Visits
-        if ($this->can($request, 'site-visits.view')) {
+        $run(function () use ($request, $safe, &$results) {
+            if (! $this->can($request, 'site-visits.view')) return;
             $visits = SiteVisit::query()
                 ->with('building:id,name,society_name')
                 ->where(function ($q) use ($safe) {
@@ -280,10 +287,10 @@ class SearchController extends Controller
                     'url' => "/dashboard/site-visits/{$visit->id}",
                 ];
             }
-        }
+        });
 
-        // Opportunities
-        if ($this->can($request, 'opportunities.view')) {
+        $run(function () use ($request, $safe, &$results) {
+            if (! $this->can($request, 'opportunities.view')) return;
             $opportunities = Opportunity::query()
                 ->where(function ($q) use ($safe) {
                     $q->where('name', 'like', "%{$safe}%")
@@ -302,10 +309,10 @@ class SearchController extends Controller
                     'url' => "/dashboard/opportunities/{$opportunity->id}",
                 ];
             }
-        }
+        });
 
-        // Daily Reports
-        if ($this->can($request, 'daily-reports.view')) {
+        $run(function () use ($request, $safe, &$results) {
+            if (! $this->can($request, 'daily-reports.view')) return;
             $reports = DailyReport::query()
                 ->where(function ($q) use ($safe) {
                     $q->where('work_description', 'like', "%{$safe}%")
@@ -317,15 +324,17 @@ class SearchController extends Controller
 
             foreach ($reports as $report) {
                 $summary = trim((string) $report->work_description);
+                $short = function_exists('mb_strimwidth') ? mb_strimwidth($summary, 0, 60, '...') : substr($summary, 0, 60);
+                $date = $report->date ? \Illuminate\Support\Carbon::parse($report->date)->format('Y-m-d') : '';
                 $results[] = [
                     'type' => 'Daily Report',
                     'id' => $report->id,
-                    'title' => 'Report #' . $report->id . ($report->date?->format('Y-m-d') ? ' · ' . $report->date->format('Y-m-d') : ''),
-                    'subtitle' => $summary !== '' ? mb_strimwidth($summary, 0, 60, '...') : ($report->status ?? 'Daily report'),
+                    'title' => 'Report #' . $report->id . ($date ? ' · ' . $date : ''),
+                    'subtitle' => $summary !== '' ? $short : ($report->status ?? 'Daily report'),
                     'url' => "/dashboard/daily-reports/{$report->id}",
                 ];
             }
-        }
+        });
 
         return response()->json($results);
     }
