@@ -145,6 +145,7 @@ export default function DashboardLayout() {
   const { isInstallable, handleInstall } = usePwaInstall();
   const navigate = useNavigate();
   const searchRef = useRef(null);
+  const searchInputRef = useRef(null);
   const touchStartX = useRef(0);
 
   useEffect(() => {
@@ -180,6 +181,7 @@ export default function DashboardLayout() {
   const [searchResults, setSearchResults] = useState([]);
   const [isSearching, setIsSearching] = useState(false);
   const [showResults, setShowResults] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -192,17 +194,45 @@ export default function DashboardLayout() {
   }, []);
 
   useEffect(() => {
+    const handleGlobalKeyDown = (event) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        searchInputRef.current?.focus();
+        setShowResults(true);
+      }
+      if (event.key === 'Escape') {
+        setShowResults(false);
+        setActiveIndex(-1);
+        if (document.activeElement === searchInputRef.current) {
+          searchInputRef.current?.blur();
+        }
+      }
+    };
+    window.addEventListener('keydown', handleGlobalKeyDown);
+    return () => window.removeEventListener('keydown', handleGlobalKeyDown);
+  }, []);
+
+  useEffect(() => {
+    setShowResults(false);
+    setActiveIndex(-1);
+  }, [location.pathname]);
+
+  useEffect(() => {
     const fetchSearchResults = async () => {
       if (searchQuery.length < 2) {
         setSearchResults([]);
+        setActiveIndex(-1);
         return;
       }
       setIsSearching(true);
       try {
         const response = await api.get(`/search?q=${encodeURIComponent(searchQuery)}`);
-        setSearchResults(response.data.data || response.data);
+        const results = Array.isArray(response.data?.data) ? response.data.data : (response.data?.results ?? response.data);
+        setSearchResults(Array.isArray(results) ? results : []);
+        setActiveIndex(-1);
       } catch (error) {
         console.error('Search failed', error);
+        setSearchResults([]);
       } finally {
         setIsSearching(false);
       }
@@ -389,6 +419,7 @@ export default function DashboardLayout() {
                 <Search className="h-4 w-4 text-muted-foreground" />
               </div>
               <input
+                ref={searchInputRef}
                 className="block w-full pl-10 pr-3 py-2 border border-input rounded-md leading-5 bg-muted placeholder-muted-foreground focus:outline-none focus:placeholder-muted-foreground focus:ring-1 focus:ring-ring focus:border-ring sm:text-sm transition duration-150 ease-in-out"
                 placeholder="Search anything (Ctrl+K)"
                 type="search"
@@ -396,9 +427,32 @@ export default function DashboardLayout() {
                 onChange={(e) => {
                   setSearchQuery(e.target.value);
                   setShowResults(true);
+                  setActiveIndex(-1);
                 }}
                 onFocus={() => {
                   if (searchQuery.length >= 2) setShowResults(true);
+                }}
+                onKeyDown={(e) => {
+                  if (!showResults) return;
+                  if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    setActiveIndex((prev) => Math.min(prev + 1, searchResults.length - 1));
+                  } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    setActiveIndex((prev) => Math.max(prev - 1, 0));
+                  } else if (e.key === 'Enter') {
+                    const selected = searchResults[activeIndex] || searchResults[0];
+                    if (selected) {
+                      e.preventDefault();
+                      setShowResults(false);
+                      setSearchQuery('');
+                      setActiveIndex(-1);
+                      navigate(selected.url);
+                    }
+                  } else if (e.key === 'Escape') {
+                    setShowResults(false);
+                    setActiveIndex(-1);
+                  }
                 }}
               />
 
@@ -412,19 +466,21 @@ export default function DashboardLayout() {
                         {searchResults.map((result, idx) => (
                           <li key={`${result.type}-${result.id}-${idx}`}>
                             <button
-                              className="w-full text-left px-4 py-3 hover:bg-muted border-b border-border last:border-b-0 focus:outline-none focus:bg-muted"
+                              className={`w-full text-left px-4 py-3 border-b border-border last:border-b-0 focus:outline-none ${idx === activeIndex ? 'bg-muted' : 'hover:bg-muted'}`}
+                              onMouseEnter={() => setActiveIndex(idx)}
                               onClick={() => {
                                 setShowResults(false);
                                 setSearchQuery('');
+                                setActiveIndex(-1);
                                 navigate(result.url);
                               }}
                             >
-                              <div className="flex justify-between items-start">
-                                <div>
-                                  <p className="text-sm font-medium text-foreground">{result.title}</p>
-                                  <p className="text-xs text-muted-foreground mt-0.5">{result.subtitle}</p>
+                              <div className="flex justify-between items-start gap-3">
+                                <div className="min-w-0">
+                                  <p className="text-sm font-medium text-foreground truncate">{result.title}</p>
+                                  <p className="text-xs text-muted-foreground mt-0.5 truncate">{result.subtitle}</p>
                                 </div>
-                                <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-1 bg-muted text-muted-foreground rounded">
+                                <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-1 bg-muted text-muted-foreground rounded shrink-0">
                                   {result.type}
                                 </span>
                               </div>
