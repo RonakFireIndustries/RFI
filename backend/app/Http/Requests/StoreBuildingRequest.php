@@ -73,6 +73,7 @@ class StoreBuildingRequest extends FormRequest
             'pmc_consultant_contact' => ['nullable', 'string', 'max:255'],
             'provisional_noc' => ['boolean'],
             'provisional_noc_details' => ['nullable', 'string'],
+            'noc_file' => ['nullable', 'file', 'max:5120', 'mimes:jpg,jpeg,png,webp,pdf'],
             'construction_year' => ['nullable', 'integer', 'min:1900', 'max:' . (date('Y') + 5)],
             'occupancy_certificate_year' => ['nullable', 'integer', 'min:1900', 'max:' . (date('Y') + 5)],
             'fire_noc_status' => ['nullable', 'string', 'in:Unknown,Applied,Approved,Expired,Rejected'],

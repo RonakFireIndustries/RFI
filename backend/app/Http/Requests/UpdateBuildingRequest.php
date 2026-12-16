@@ -69,6 +69,8 @@ class UpdateBuildingRequest extends FormRequest
             'pmc_consultant_contact' => ['nullable', 'string', 'max:255'],
             'provisional_noc' => ['boolean'],
             'provisional_noc_details' => ['nullable', 'string'],
+            'noc_file' => ['nullable', 'file', 'max:5120', 'mimes:jpg,jpeg,png,webp,pdf'],
+            'remove_noc_file' => ['nullable', 'boolean'],
             // site_id is intentionally not accepted here. A building is linked to a
             // site only by POST /buildings/{id}/convert-to-site, never by hand.
             'status' => ['sometimes', 'required', 'string', 'in:Active,Inactive'],

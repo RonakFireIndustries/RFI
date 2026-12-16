@@ -20,6 +20,7 @@ class StoreLeaveRequest extends FormRequest
             'end_date' => 'required|date|after_or_equal:start_date',
             'is_half_day' => 'boolean',
             'reason' => 'required|string',
+            'attachment' => 'nullable|file|max:5120|mimes:jpg,jpeg,png,webp,pdf',
             'attachment_path' => 'nullable|string',
             'status' => 'nullable|in:Draft,Submitted',
         ];

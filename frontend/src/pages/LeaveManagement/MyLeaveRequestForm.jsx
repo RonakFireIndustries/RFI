@@ -10,6 +10,7 @@ export default function MyLeaveRequestForm() {
   const { user } = useAuthStore();
   const { items: leaveTypes, fetchItems: fetchLeaveTypes } = useLeaveTypeStore();
   const [loading, setLoading] = useState(false);
+  const [attachment, setAttachment] = useState(null);
 
   const visibleLeaveTypes = useMemo(
     () => filterLeaveTypesForGender(leaveTypes, user?.employee?.gender),
@@ -24,6 +25,12 @@ export default function MyLeaveRequestForm() {
     reason: '',
   });
 
+  const selectedLeaveType = useMemo(
+    () => visibleLeaveTypes.find((type) => String(type.id) === String(formData.leave_type_id)),
+    [visibleLeaveTypes, formData.leave_type_id]
+  );
+  const isSickLeave = /sick/i.test(selectedLeaveType?.name || '');
+
   useEffect(() => {
     fetchLeaveTypes({ status: 'Active' });
   }, [fetchLeaveTypes]);
@@ -36,11 +43,25 @@ export default function MyLeaveRequestForm() {
     }
   }, [visibleLeaveTypes, formData.leave_type_id]);
 
+  useEffect(() => {
+    if (!isSickLeave) setAttachment(null);
+  }, [isSickLeave]);
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     setLoading(true);
     try {
-      await leaveRequestsService.myCreate(formData);
+      const payload = new FormData();
+      payload.append('leave_type_id', formData.leave_type_id);
+      payload.append('start_date', formData.start_date);
+      payload.append('end_date', formData.end_date);
+      payload.append('is_half_day', formData.is_half_day ? '1' : '0');
+      payload.append('reason', formData.reason);
+      if (isSickLeave && attachment) {
+        payload.append('attachment', attachment);
+      }
+
+      await leaveRequestsService.myCreate(payload);
       navigate('/dashboard/my-leaves');
     } catch (error) {
       const msg = error.response?.data?.message || error.message || 'Unknown error';
@@ -119,6 +140,22 @@ export default function MyLeaveRequestForm() {
               placeholder="Please provide a reason for your leave..."
             />
           </div>
+
+          {isSickLeave && (
+            <div>
+              <label className="block text-sm font-bold text-gray-700 mb-1">Medical Certificate / Attachment</label>
+              <input
+                type="file"
+                accept="image/*,.pdf"
+                onChange={(e) => setAttachment(e.target.files?.[0] || null)}
+                className="w-full text-sm text-gray-600 file:mr-3 file:py-2 file:px-3 file:rounded-md file:border-0 file:bg-gray-100 file:text-gray-700 hover:file:bg-gray-200"
+              />
+              <p className="mt-1 text-xs text-gray-500">Optional for sick leave. Upload an image or PDF (max 5 MB).</p>
+              {attachment && (
+                <p className="mt-1 text-xs text-gray-600">Selected: {attachment.name}</p>
+              )}
+            </div>
+          )}
 
           <div className="flex justify-end gap-3 pt-4">
             <button

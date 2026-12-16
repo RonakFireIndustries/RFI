@@ -19,6 +19,7 @@ class UpdateLeaveRequest extends FormRequest
             'end_date' => 'sometimes|date|after_or_equal:start_date',
             'is_half_day' => 'boolean',
             'reason' => 'sometimes|string',
+            'attachment' => 'nullable|file|max:5120|mimes:jpg,jpeg,png,webp,pdf',
             'attachment_path' => 'nullable|string',
             'status' => 'nullable|in:Draft,Submitted',
         ];

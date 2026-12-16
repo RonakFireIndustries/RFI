@@ -25,7 +25,7 @@ class Building extends Model
         'developer_name', 'developer_contact',
         'architect_name', 'architect_contact',
         'pmc_consultant_name', 'pmc_consultant_contact',
-        'provisional_noc', 'provisional_noc_details',
+        'provisional_noc', 'provisional_noc_details', 'noc_file_path',
         'site_id', 'status',
         'converted_at', 'converted_site_name',
         'construction_year', 'occupancy_certificate_year', 'fire_noc_status',

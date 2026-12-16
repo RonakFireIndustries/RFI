@@ -410,6 +410,29 @@ export default function BuildingDetail() {
                   { label: 'NOC Status', value: building.fire_noc_status },
                 ]} />
               </Section>
+              <Section title="NOC / Compliance">
+                <InfoGrid items={[
+                  { label: 'Provisional NOC', value: building.provisional_noc ? 'Yes' : 'No' },
+                  { label: 'NOC Details', value: building.provisional_noc_details },
+                  { label: 'Fire NOC Status', value: building.fire_noc_status },
+                ]} />
+                {building.noc_file_path ? (
+                  <div className="mt-3">
+                    <p className="text-xs text-gray-500">NOC Document</p>
+                    <a
+                      href={building.noc_file_path}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-2 mt-1 text-sm text-blue-600 hover:underline"
+                    >
+                      <FileText className="w-4 h-4" />
+                      {building.noc_file_name || 'View NOC document'}
+                    </a>
+                  </div>
+                ) : (
+                  <p className="mt-3 text-sm text-gray-500">No NOC file uploaded.</p>
+                )}
+              </Section>
               <Section title="Stakeholders">
                 <InfoGrid items={[
                   { label: 'Developer', value: building.developer_name ? `${building.developer_name}${building.developer_contact ? ` (${building.developer_contact})` : ''}` : null },

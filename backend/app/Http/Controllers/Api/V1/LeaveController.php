@@ -67,7 +67,13 @@ class LeaveController extends Controller
     {
         $this->authorize('leaves.create');
         try {
-            $leave = $this->service->createLeave($request->validated());
+            $data = $request->validated();
+            if ($request->hasFile('attachment')) {
+                $data['attachment_path'] = $request->file('attachment')->store('leave-attachments', 'public');
+            }
+            unset($data['attachment']);
+
+            $leave = $this->service->createLeave($data);
             $leave->load(['employee.user', 'employee.department', 'leaveType', 'approver']);
 
             return $this->success('Leave request created successfully', [
@@ -194,11 +200,17 @@ class LeaveController extends Controller
                 'is_half_day' => 'boolean',
                 'reason' => 'required|string',
                 'status' => 'nullable|in:Draft,Submitted',
+                'attachment' => 'nullable|file|max:5120|mimes:jpg,jpeg,png,webp,pdf',
             ]);
             $data['employee_id'] = $employee->id;
             if (!isset($data['status'])) {
                 $data['status'] = 'Submitted';
             }
+
+            if ($request->hasFile('attachment')) {
+                $data['attachment_path'] = $request->file('attachment')->store('leave-attachments', 'public');
+            }
+            unset($data['attachment']);
 
             $leave = $this->service->createLeave($data);
             $leave->load(['employee.user', 'employee.department', 'leaveType', 'approver']);

@@ -13,6 +13,7 @@ use App\Http\Resources\SiteResource;
 use App\Traits\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Support\Facades\Storage;
 
 class BuildingController extends Controller
 {
@@ -49,7 +50,13 @@ class BuildingController extends Controller
     {
         $this->authorize('buildings.create');
 
-        $building = $this->buildingService->createBuilding($request->validated());
+        $data = $request->validated();
+        if ($request->hasFile('noc_file')) {
+            $data['noc_file_path'] = $request->file('noc_file')->store('building-noc', 'public');
+        }
+        unset($data['noc_file'], $data['remove_noc_file']);
+
+        $building = $this->buildingService->createBuilding($data);
 
         return $this->success('Building created successfully', [
             'building' => new BuildingResource($building)
@@ -71,7 +78,21 @@ class BuildingController extends Controller
     {
         $this->authorize('buildings.update');
 
-        $building = $this->buildingService->updateBuilding($building, $request->validated());
+        $data = $request->validated();
+        $oldPath = $building->noc_file_path;
+
+        if ($request->hasFile('noc_file')) {
+            $data['noc_file_path'] = $request->file('noc_file')->store('building-noc', 'public');
+        } elseif ($request->boolean('remove_noc_file')) {
+            $data['noc_file_path'] = null;
+        }
+        unset($data['noc_file'], $data['remove_noc_file']);
+
+        $building = $this->buildingService->updateBuilding($building, $data);
+
+        if ($oldPath && $oldPath !== $building->noc_file_path) {
+            Storage::disk('public')->delete($oldPath);
+        }
 
         return $this->success('Building updated successfully', [
             'building' => new BuildingResource($building)

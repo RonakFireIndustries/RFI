@@ -97,6 +97,9 @@ export default function Buildings() {
   const [newPmcFiles, setNewPmcFiles] = useState([]);
   // PMC document upload progress: { active, percent, label }.
   const [pmcUpload, setPmcUpload] = useState({ active: false, percent: 0, label: '' });
+  const [nocFile, setNocFile] = useState(null);
+  const [existingNoc, setExistingNoc] = useState(null); // { path, name }
+  const [removeExistingNoc, setRemoveExistingNoc] = useState(false);
   const { submitting, guard } = useSubmitGuard();
 
   useEffect(() => {
@@ -308,6 +311,9 @@ export default function Buildings() {
     setPmcDocs([]);
     setNewPmcFiles([]);
     setPmcUpload({ active: false, percent: 0, label: '' });
+    setNocFile(null);
+    setExistingNoc(null);
+    setRemoveExistingNoc(false);
     setIsModalOpen(true);
   };
 
@@ -352,6 +358,9 @@ export default function Buildings() {
     setFormErrors({});
     setNewPmcFiles([]);
     setPmcUpload({ active: false, percent: 0, label: '' });
+    setNocFile(null);
+    setRemoveExistingNoc(false);
+    setExistingNoc(b.noc_file_path ? { path: b.noc_file_path, name: b.noc_file_name || 'NOC document' } : null);
     try {
       const wings = await buildingDetailService.getWings(b.id);
       const floors = await buildingDetailService.getFloors(b.id);
@@ -457,6 +466,26 @@ export default function Buildings() {
       // it is reported and the offending files stay queued for a retry.
       const failedFiles = [];
       const uploadFailures = [];
+
+      // Upload/replace NOC file for the saved building (single file).
+      if (buildingId && nocFile) {
+        try {
+          setPmcUpload({ active: true, percent: 100, label: `Uploading ${nocFile.name}` });
+          await buildingService.uploadNoc(buildingId, nocFile);
+          setNocFile(null);
+          setRemoveExistingNoc(false);
+        } catch (uploadErr) {
+          uploadFailures.push(`NOC file (${nocFile.name}) — ${uploadErrorMessage(uploadErr)}`);
+        }
+      } else if (buildingId && removeExistingNoc && existingNoc?.path) {
+        try {
+          await buildingService.removeNoc(buildingId);
+          setExistingNoc(null);
+          setRemoveExistingNoc(false);
+        } catch (uploadErr) {
+          uploadFailures.push(`NOC file removal — ${uploadErrorMessage(uploadErr)}`);
+        }
+      }
       if (buildingId && newPmcFiles.length > 0) {
         for (let i = 0; i < newPmcFiles.length; i += 1) {
           const file = newPmcFiles[i];
@@ -491,6 +520,9 @@ export default function Buildings() {
 
       setIsModalOpen(false);
       setNewPmcFiles([]);
+      setNocFile(null);
+      setExistingNoc(null);
+      setRemoveExistingNoc(false);
       fetchBuildings({ search, status: statusFilter, page: currentPage, per_page: 1000 });
     } catch (err) {
       const serverMessage = err.response?.data?.message || '';
@@ -1264,6 +1296,40 @@ export default function Buildings() {
                       <textarea name="provisional_noc_details" value={formData.provisional_noc_details} onChange={handleInputChange} rows="2" className="w-full px-3 py-2 border border-gray-250 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500" placeholder="Enter NOC details..." />
                     </div>
                   )}
+
+                  <div>
+                    <label className="block text-xs font-bold text-gray-700 uppercase mb-1">NOC File (Image / PDF)</label>
+                    {existingNoc?.path && !removeExistingNoc && !nocFile && (
+                      <div className="flex items-center justify-between gap-3 mb-2 p-2 bg-gray-50 border border-gray-200 rounded-lg">
+                        <a href={existingNoc.path} target="_blank" rel="noreferrer" className="text-sm text-blue-600 hover:underline truncate">
+                          {existingNoc.name || 'View current NOC'}
+                        </a>
+                        <button type="button" onClick={() => setRemoveExistingNoc(true)} className="text-xs text-red-600 hover:text-red-800 shrink-0">
+                          Remove
+                        </button>
+                      </div>
+                    )}
+                    {removeExistingNoc && !nocFile && (
+                      <div className="flex items-center justify-between gap-3 mb-2 p-2 bg-red-50 border border-red-100 rounded-lg">
+                        <span className="text-xs text-red-700">Current NOC will be removed on save.</span>
+                        <button type="button" onClick={() => setRemoveExistingNoc(false)} className="text-xs text-gray-600 hover:text-gray-800 shrink-0">
+                          Undo
+                        </button>
+                      </div>
+                    )}
+                    <input
+                      type="file"
+                      accept="image/*,.pdf"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0] || null;
+                        setNocFile(file);
+                        if (file) setRemoveExistingNoc(false);
+                      }}
+                      className="w-full text-sm text-gray-600 file:mr-3 file:py-2 file:px-3 file:rounded-md file:border-0 file:bg-gray-100 file:text-gray-700 hover:file:bg-gray-200"
+                    />
+                    <p className="mt-1 text-xs text-gray-500">Upload building NOC (image or PDF, max 5 MB).</p>
+                    {nocFile && <p className="mt-1 text-xs text-gray-600">Selected: {nocFile.name}</p>}
+                  </div>
                 </div>
               </div>
 

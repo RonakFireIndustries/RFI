@@ -111,6 +111,20 @@ export default function MyLeaveDetailPage() {
               <p className="text-xs text-gray-500 uppercase tracking-wider font-medium">Reason</p>
               <p className="text-sm text-gray-700">{leave.reason || '--'}</p>
             </div>
+
+            {leave.attachment_path && (
+              <div>
+                <p className="text-xs text-gray-500 uppercase tracking-wider font-medium">Attachment</p>
+                <a
+                  href={leave.attachment_path}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-sm text-blue-600 hover:underline"
+                >
+                  View attachment
+                </a>
+              </div>
+            )}
           </div>
 
           {leave.comments && (

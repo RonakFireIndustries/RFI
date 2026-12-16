@@ -48,6 +48,8 @@ class BuildingResource extends JsonResource
             'pmc_consultant_contact' => $this->pmc_consultant_contact,
             'provisional_noc' => $this->provisional_noc,
             'provisional_noc_details' => $this->provisional_noc_details,
+            'noc_file_path' => $this->noc_file_path ? asset('storage/' . $this->noc_file_path) : null,
+            'noc_file_name' => $this->noc_file_path ? basename($this->noc_file_path) : null,
             'construction_year' => $this->construction_year,
             'occupancy_certificate_year' => $this->occupancy_certificate_year,
             'fire_noc_status' => $this->fire_noc_status,
