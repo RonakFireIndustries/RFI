@@ -218,31 +218,55 @@ export default function DashboardLayout() {
   }, [location.pathname]);
 
   useEffect(() => {
+    const q = searchQuery.trim();
+    const navMatches = getNavMatches(q);
+
+    if (q.length < 2) {
+      setSearchResults([]);
+      setActiveIndex(-1);
+      setIsSearching(false);
+      return;
+    }
+
+    // Show local page matches immediately.
+    setSearchResults(navMatches);
+    setActiveIndex(-1);
+
+    let cancelled = false;
     const fetchSearchResults = async () => {
-      if (searchQuery.length < 2) {
-        setSearchResults([]);
-        setActiveIndex(-1);
-        return;
-      }
       setIsSearching(true);
       try {
-        const response = await api.get(`/search?q=${encodeURIComponent(searchQuery)}`);
-        const results = Array.isArray(response.data?.data) ? response.data.data : (response.data?.results ?? response.data);
-        setSearchResults(Array.isArray(results) ? results : []);
-        setActiveIndex(-1);
+        const response = await api.get(`/search?q=${encodeURIComponent(q)}`);
+        const raw = Array.isArray(response.data?.data) ? response.data.data : (response.data?.results ?? response.data);
+        const apiResults = Array.isArray(raw) ? raw : [];
+        if (cancelled) return;
+
+        const seen = new Set(navMatches.map((r) => `${r.type}:${r.url}`));
+        const merged = [...navMatches];
+        for (const item of apiResults) {
+          const key = `${item.type}:${item.url}`;
+          if (!seen.has(key)) {
+            seen.add(key);
+            merged.push(item);
+          }
+        }
+        setSearchResults(merged);
       } catch (error) {
         console.error('Search failed', error);
-        setSearchResults([]);
+        if (!cancelled) setSearchResults(navMatches);
       } finally {
-        setIsSearching(false);
+        if (!cancelled) setIsSearching(false);
       }
     };
 
     const debounceTimer = setTimeout(() => {
       fetchSearchResults();
-    }, 300);
+    }, 250);
 
-    return () => clearTimeout(debounceTimer);
+    return () => {
+      cancelled = true;
+      clearTimeout(debounceTimer);
+    };
   }, [searchQuery]);
 
   const isSuperAdmin = isSuperAdminUser(user, permissions);
@@ -265,6 +289,31 @@ export default function DashboardLayout() {
   const hasRoleDashboard = ROLE_DASHBOARD_TYPES.some((type) =>
     (permissions || []).includes(`dashboard.${type}`)
   );
+
+  const navSearchItems = menuCategories.flatMap((category) =>
+    (category.items || [])
+      .filter((item) => {
+        if (item.hideForAdmin && isAdmin) return false;
+        if (item.hideForPersonal && !hasRoleDashboard) return false;
+        return canAccess(item.permissions);
+      })
+      .map((item) => ({
+        type: 'Page',
+        id: `nav-${item.path}`,
+        title: item.name,
+        subtitle: category.title,
+        url: item.path,
+      }))
+  );
+
+  const getNavMatches = (q) => {
+    const needle = q.trim().toLowerCase();
+    if (needle.length < 2) return [];
+    return navSearchItems.filter((item) => {
+      const hay = `${item.title} ${item.subtitle}`.toLowerCase();
+      return hay.includes(needle);
+    }).slice(0, 8);
+  };
 
     return (
     <div className="min-h-screen bg-background flex font-sans text-foreground">
@@ -459,35 +508,40 @@ export default function DashboardLayout() {
               {showResults && searchQuery.length >= 2 && (
                 <div className="absolute top-full left-0 right-0 mt-1 bg-card rounded-md shadow-lg border border-border overflow-hidden z-50">
                   <div className="max-h-96 overflow-y-auto">
-                    {isSearching ? (
-                      <div className="p-4 text-center text-sm text-muted-foreground">Searching...</div>
-                    ) : searchResults.length > 0 ? (
-                      <ul>
-                        {searchResults.map((result, idx) => (
-                          <li key={`${result.type}-${result.id}-${idx}`}>
-                            <button
-                              className={`w-full text-left px-4 py-3 border-b border-border last:border-b-0 focus:outline-none ${idx === activeIndex ? 'bg-muted' : 'hover:bg-muted'}`}
-                              onMouseEnter={() => setActiveIndex(idx)}
-                              onClick={() => {
-                                setShowResults(false);
-                                setSearchQuery('');
-                                setActiveIndex(-1);
-                                navigate(result.url);
-                              }}
-                            >
-                              <div className="flex justify-between items-start gap-3">
-                                <div className="min-w-0">
-                                  <p className="text-sm font-medium text-foreground truncate">{result.title}</p>
-                                  <p className="text-xs text-muted-foreground mt-0.5 truncate">{result.subtitle}</p>
+                    {searchResults.length > 0 ? (
+                      <>
+                        <ul>
+                          {searchResults.map((result, idx) => (
+                            <li key={`${result.type}-${result.id}-${idx}`}>
+                              <button
+                                className={`w-full text-left px-4 py-3 border-b border-border last:border-b-0 focus:outline-none ${idx === activeIndex ? 'bg-muted' : 'hover:bg-muted'}`}
+                                onMouseEnter={() => setActiveIndex(idx)}
+                                onClick={() => {
+                                  setShowResults(false);
+                                  setSearchQuery('');
+                                  setActiveIndex(-1);
+                                  navigate(result.url);
+                                }}
+                              >
+                                <div className="flex justify-between items-start gap-3">
+                                  <div className="min-w-0">
+                                    <p className="text-sm font-medium text-foreground truncate">{result.title}</p>
+                                    <p className="text-xs text-muted-foreground mt-0.5 truncate">{result.subtitle}</p>
+                                  </div>
+                                  <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-1 bg-muted text-muted-foreground rounded shrink-0">
+                                    {result.type}
+                                  </span>
                                 </div>
-                                <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-1 bg-muted text-muted-foreground rounded shrink-0">
-                                  {result.type}
-                                </span>
-                              </div>
-                            </button>
-                          </li>
-                        ))}
-                      </ul>
+                              </button>
+                            </li>
+                          ))}
+                        </ul>
+                        {isSearching && (
+                          <div className="px-4 py-2 text-xs text-muted-foreground border-t border-border">Searching more results...</div>
+                        )}
+                      </>
+                    ) : isSearching ? (
+                      <div className="p-4 text-center text-sm text-muted-foreground">Searching...</div>
                     ) : (
                       <div className="p-4 text-center text-sm text-muted-foreground">No results found for "{searchQuery}"</div>
                     )}
