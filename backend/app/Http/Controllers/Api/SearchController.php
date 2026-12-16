@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 
 namespace App\Http\Controllers\Api;
 
@@ -82,18 +82,17 @@ class SearchController extends Controller
                 ->where(function ($q) use ($safe) {
                     $q->where('full_name', 'like', "%{$safe}%")
                         ->orWhere('emp_id', 'like', "%{$safe}%")
-                        ->orWhere('contact_number', 'like', "%{$safe}%")
-                        ->orWhere('work_email', 'like', "%{$safe}%");
+                        ->orWhere('contact_number', 'like', "%{$safe}%");
                 })
                 ->limit(5)
-                ->get(['id', 'full_name', 'emp_id', 'work_email', 'contact_number']);
+                ->get(['id', 'full_name', 'emp_id', 'contact_number']);
 
             foreach ($employees as $employee) {
                 $results[] = [
                     'type' => 'Employee',
                     'id' => $employee->id,
                     'title' => $employee->full_name,
-                    'subtitle' => $employee->emp_id ?: ($employee->work_email ?? $employee->contact_number ?? 'Employee'),
+                    'subtitle' => $employee->emp_id ?: ($employee->contact_number ?? 'Employee'),
                     'url' => "/dashboard/employees/{$employee->id}",
                 ];
             }
@@ -309,19 +308,19 @@ class SearchController extends Controller
         if ($this->can($request, 'daily-reports.view')) {
             $reports = DailyReport::query()
                 ->where(function ($q) use ($safe) {
-                    $q->where('work_summary', 'like', "%{$safe}%")
-                        ->orWhere('report_date', 'like', "%{$safe}%");
+                    $q->where('work_description', 'like', "%{$safe}%")
+                        ->orWhere('date', 'like', "%{$safe}%");
                 })
-                ->latest('report_date')
+                ->latest('date')
                 ->limit(5)
-                ->get(['id', 'report_date', 'work_summary', 'status']);
+                ->get(['id', 'date', 'work_description', 'status']);
 
             foreach ($reports as $report) {
-                $summary = trim((string) $report->work_summary);
+                $summary = trim((string) $report->work_description);
                 $results[] = [
                     'type' => 'Daily Report',
                     'id' => $report->id,
-                    'title' => 'Report #' . $report->id . ($report->report_date ? ' · ' . $report->report_date : ''),
+                    'title' => 'Report #' . $report->id . ($report->date?->format('Y-m-d') ? ' · ' . $report->date->format('Y-m-d') : ''),
                     'subtitle' => $summary !== '' ? mb_strimwidth($summary, 0, 60, '...') : ($report->status ?? 'Daily report'),
                     'url' => "/dashboard/daily-reports/{$report->id}",
                 ];
