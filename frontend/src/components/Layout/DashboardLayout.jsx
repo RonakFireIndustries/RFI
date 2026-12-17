@@ -131,6 +131,21 @@ export default function DashboardLayout() {
   useVoucherShortcuts();
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [collapsedCategories, setCollapsedCategories] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('sidebar-collapsed-categories') || '{}');
+    } catch {
+      return {};
+    }
+  });
+
+  const toggleCategory = (title) => {
+    setCollapsedCategories((prev) => {
+      const next = { ...prev, [title]: !prev[title] };
+      try { localStorage.setItem('sidebar-collapsed-categories', JSON.stringify(next)); } catch {}
+      return next;
+    });
+  };
   const [isOffline, setIsOffline] = useState(!navigator.onLine);
 
   useEffect(() => {
@@ -367,42 +382,54 @@ export default function DashboardLayout() {
 
               if (visibleItems.length === 0) return null;
 
+              const isCollapsed = isSidebarOpen && !!collapsedCategories[category.title];
+
               return (
                 <div key={index} className="flex flex-col">
-                  {isSidebarOpen && (
-                    <h3 className="px-3 mb-2 text-[11px] font-bold text-sidebar-muted uppercase tracking-wider">
-                      {category.title}
-                    </h3>
+                  {isSidebarOpen ? (
+                    <button
+                      type="button"
+                      onClick={() => toggleCategory(category.title)}
+                      className="w-full flex items-center justify-between px-3 mb-2 text-[11px] font-bold text-sidebar-muted uppercase tracking-wider hover:text-sidebar-foreground transition-colors"
+                      aria-expanded={!isCollapsed}
+                    >
+                      <span>{category.title}</span>
+                      {isCollapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                    </button>
+                  ) : (
+                    <div className="mx-2 mb-2 border-t border-border/60" />
                   )}
-                  <ul className="space-y-1">
-                    {visibleItems.map((item) => {
-                      const isActive = location.pathname === item.path || (item.path !== '/dashboard' && location.pathname.startsWith(item.path));
-                      return (
-                        <li key={item.name}>
-                          <Link
-                            to={item.path}
-                            title={!isSidebarOpen ? item.name : ''}
-                            className={`flex items-center px-3 py-2 rounded-md text-sm font-medium transition-colors ${isActive
-                              ? 'bg-sidebar-active text-sidebar-active-foreground'
-                              : 'text-sidebar-foreground hover:bg-sidebar-hover hover:text-foreground'
-                              }`}
-                          >
-                            <item.icon className={`w-5 h-5 flex-shrink-0 ${!isSidebarOpen ? '' : 'mr-3'} ${isActive ? 'text-sidebar-active-foreground' : 'text-sidebar-muted'}`} />
-                            {isSidebarOpen && (
-                              <span className="flex items-center gap-2 flex-1 min-w-0">
-                                <span className="truncate">{item.name}</span>
-                                {item.keyHint && inFinance && (
-                                  <ShortcutKey className="ml-auto shrink-0 border-current/40 text-current opacity-70">
-                                    {item.keyHint}
-                                  </ShortcutKey>
-                                )}
-                              </span>
-                            )}
-                          </Link>
-                        </li>
-                      );
-                    })}
-                  </ul>
+                  {!isCollapsed && (
+                    <ul className="space-y-1">
+                      {visibleItems.map((item) => {
+                        const isActive = location.pathname === item.path || (item.path !== '/dashboard' && location.pathname.startsWith(item.path));
+                        return (
+                          <li key={item.name}>
+                            <Link
+                              to={item.path}
+                              title={!isSidebarOpen ? item.name : ''}
+                              className={`flex items-center px-3 py-2 rounded-md text-sm font-medium transition-colors ${isActive
+                                ? 'bg-sidebar-active text-sidebar-active-foreground'
+                                : 'text-sidebar-foreground hover:bg-sidebar-hover hover:text-foreground'
+                                }`}
+                            >
+                              <item.icon className={`w-5 h-5 flex-shrink-0 ${!isSidebarOpen ? '' : 'mr-3'} ${isActive ? 'text-sidebar-active-foreground' : 'text-sidebar-muted'}`} />
+                              {isSidebarOpen && (
+                                <span className="flex items-center gap-2 flex-1 min-w-0">
+                                  <span className="truncate">{item.name}</span>
+                                  {item.keyHint && inFinance && (
+                                    <ShortcutKey className="ml-auto shrink-0 border-current/40 text-current opacity-70">
+                                      {item.keyHint}
+                                    </ShortcutKey>
+                                  )}
+                                </span>
+                              )}
+                            </Link>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
                 </div>
               );
             })}

@@ -33,7 +33,7 @@ const FIRE_SYSTEM_SUB_TYPES = {
   'CCTV': ['IP Camera', 'Analog Camera'],
 };
 
-const FLOOR_TYPES = ['Residential', 'Commercial', 'Parking', 'Terrace', 'Basement'];
+const FLOOR_TYPES = ['Ground Floor', 'Residential', 'Commercial', 'Parking', 'Terrace', 'Basement'];
 
 const cloneEntry = (entry) => {
   const copy = { ...entry };
@@ -94,6 +94,10 @@ export default function Buildings() {
   const [expandedCard, setExpandedCard] = useState(null);
   const [wingsData, setWingsData] = useState([]);
   const [floorsData, setFloorsData] = useState({});
+  const [collapsedWings, setCollapsedWings] = useState({});
+  const [collapsedFloors, setCollapsedFloors] = useState({});
+  const [collapsedFlats, setCollapsedFlats] = useState({});
+  const toggleCollapsed = (setter, key) => setter((prev) => ({ ...prev, [key]: !prev[key] }));
   const [convertingId, setConvertingId] = useState(null);
   const [pmcDocs, setPmcDocs] = useState([]);
   const [newPmcFiles, setNewPmcFiles] = useState([]);
@@ -143,35 +147,18 @@ export default function Buildings() {
       updated[index] = { ...updated[index], [field]: value };
       return updated;
     });
-    if (field === 'floors') {
-      const count = parseInt(value) || 0;
-      setFloorsData(prev => {
-        const existing = prev[index] || [];
-        if (count > existing.length) {
-          return { ...prev, [index]: [...existing, ...Array.from({ length: count - existing.length }, (_, i) => ({
-            name: `Floor ${existing.length + i + 1}`,
-            floor_number: existing.length + i + 1,
-            type: '',
-            area: '',
-            count: '',
-            flats_count: '',
-            flats_data: [],
-          }))] };
-        }
-        return { ...prev, [index]: existing.slice(0, count) };
-      });
-    }
   };
 
-  const addFloorToWing = (index, type) => {
+  const addFloorSlot = (wingIdx, type = '') => {
     setFloorsData(prev => {
-      const existing = prev[index] || [];
-      const label = type === 'Parking' ? 'Parking' : 'Commercial';
+      const existing = prev[wingIdx] || [];
+      const nextIndex = existing.length;
+      const isGround = type === 'Ground Floor';
       return {
         ...prev,
-        [index]: [...existing, {
-          name: `${label} Floor ${existing.filter(f => (f.type || '') === type).length + 1}`,
-          floor_number: existing.length + 1,
+        [wingIdx]: [...existing, {
+          name: type ? (isGround ? 'Ground Floor' : `${type} Floor ${existing.filter(f => (f.type || '') === type).length + 1}`) : '',
+          floor_number: isGround ? 0 : (nextIndex + 1),
           type,
           area: '',
           count: '',
@@ -182,11 +169,54 @@ export default function Buildings() {
     });
   };
 
+  const removeFloor = (wingIdx, floorIdx) => {
+    setFloorsData(prev => {
+      const updated = { ...prev };
+      updated[wingIdx] = (updated[wingIdx] || []).filter((_, i) => i !== floorIdx);
+      return updated;
+    });
+  };
+
+  const generateFloorsFromTotal = (wingIdx) => {
+    const total = parseInt(wingsData[wingIdx]?.floors) || 0;
+    setFloorsData(prev => {
+      const existing = prev[wingIdx] || [];
+      if (total <= existing.length) return prev;
+      const toAdd = Array.from({ length: total - existing.length }, (_, i) => ({
+        name: '',
+        floor_number: existing.length + i + 1,
+        type: '',
+        area: '',
+        count: '',
+        flats_count: '',
+        flats_data: [],
+      }));
+      return { ...prev, [wingIdx]: [...existing, ...toAdd] };
+    });
+  };
+
+  const addFloorToWing = (index, type) => addFloorSlot(index, type);
+
   const handleFloorChange = (wingIdx, floorIdx, field, value) => {
     setFloorsData(prev => {
       const updated = { ...prev };
       const wingFloors = [...(updated[wingIdx] || [])];
-      wingFloors[floorIdx] = { ...wingFloors[floorIdx], [field]: value };
+      const next = { ...wingFloors[floorIdx], [field]: value };
+      if (field === 'type') {
+        // Floor is "created" when type is selected.
+        if (value === 'Ground Floor') {
+          next.name = next.name || 'Ground Floor';
+          next.floor_number = next.floor_number === '' || next.floor_number == null ? 0 : next.floor_number;
+        } else if (value && !next.name) {
+          const sameTypeCount = wingFloors.filter((f, i) => i !== floorIdx && (f.type || '') === value).length;
+          next.name = `${value} Floor ${sameTypeCount + 1}`;
+        }
+        if (value === 'Parking' || value === 'Commercial') {
+          next.flats_count = '';
+          next.flats_data = [];
+        }
+      }
+      wingFloors[floorIdx] = next;
       updated[wingIdx] = wingFloors;
       return updated;
     });
@@ -324,6 +354,9 @@ export default function Buildings() {
     setExistingNoc(null);
     setRemoveExistingNoc(false);
     setKeyContacts(defaultKeyContacts());
+    setCollapsedWings({});
+    setCollapsedFloors({});
+    setCollapsedFlats({});
     setIsModalOpen(true);
   };
 
@@ -974,16 +1007,29 @@ export default function Buildings() {
                 <div>
                   <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">Wings Details</h4>
                   <div className="space-y-4">
-                    {wingsData.map((wing, idx) => (
-                      <div key={idx} className="bg-gray-50 rounded-lg p-4 border border-gray-100">
-                        <div className="flex items-center justify-between mb-3">
-                          <span className="text-sm font-bold text-gray-700">Wing {idx + 1}</span>
-                          {idx > 0 && (
-                            <button type="button" onClick={() => handleWingSameAsAbove(idx)} className="flex items-center gap-1 text-[11px] text-blue-600 hover:text-blue-800 font-medium border border-blue-200 bg-blue-50 px-2.5 py-1 rounded-lg">
-                              <Copy className="w-3 h-3" /> Same as above
-                            </button>
-                          )}
+                    {wingsData.map((wing, idx) => {
+                      const wingCollapsed = !!collapsedWings[idx];
+                      const wingFloors = floorsData[idx] || [];
+                      const totalFloors = parseInt(wing.floors) || 0;
+                      return (
+                      <div key={idx} className="bg-gray-50 rounded-lg border border-gray-100 overflow-hidden">
+                        <div className="flex items-center justify-between p-4">
+                          <button type="button" onClick={() => toggleCollapsed(setCollapsedWings, idx)} className="flex items-center gap-2 text-sm font-bold text-gray-700 hover:text-gray-900">
+                            {wingCollapsed ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
+                            <span>{wing.name || Wing }</span>
+                            <span className="text-xs font-normal text-gray-500">({wingFloors.length} floor(s))</span>
+                          </button>
+                          <div className="flex items-center gap-2">
+                            {idx > 0 && (
+                              <button type="button" onClick={() => handleWingSameAsAbove(idx)} className="flex items-center gap-1 text-[11px] text-blue-600 hover:text-blue-800 font-medium border border-blue-200 bg-blue-50 px-2.5 py-1 rounded-lg">
+                                <Copy className="w-3 h-3" /> Same as above
+                              </button>
+                            )}
+                          </div>
                         </div>
+
+                        {!wingCollapsed && (
+                        <div className="px-4 pb-4">
                         <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
                           <div>
                             <label className="block text-xs font-semibold text-gray-600 mb-1">Name</label>
@@ -996,7 +1042,7 @@ export default function Buildings() {
                             />
                           </div>
                           <div>
-                            <label className="block text-xs font-semibold text-gray-600 mb-1">Floors</label>
+                            <label className="block text-xs font-semibold text-gray-600 mb-1">Total Floors (planned)</label>
                             <input
                               type="number"
                               value={wing.floors}
@@ -1005,157 +1051,215 @@ export default function Buildings() {
                               className="w-full px-3 py-2 border border-gray-250 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
                             />
                           </div>
+                          <div className="flex items-end">
+                            <button
+                              type="button"
+                              onClick={() => generateFloorsFromTotal(idx)}
+                              disabled={totalFloors <= wingFloors.length}
+                              className="w-full px-3 py-2 text-xs font-medium border border-gray-300 rounded-lg hover:bg-gray-100 disabled:opacity-50 disabled:cursor-not-allowed"
+                            >
+                              Generate Floor Slots
+                            </button>
+                          </div>
                         </div>
 
-                        {floorsData[idx]?.length > 0 && (
-                          <div className="mt-4 space-y-3">
+                        <div className="mt-4 space-y-3">
+                          <div className="flex items-center justify-between gap-2 flex-wrap">
                             <h5 className="text-xs font-bold text-gray-600 uppercase tracking-wider">Floors Details</h5>
-                            {floorsData[idx].map((floor, fIdx) => (
-                              <div key={fIdx} className="bg-white rounded-lg p-3 border border-gray-200">
-                                <div className="flex items-center justify-between mb-2">
-                                  <span className="text-xs font-bold text-gray-600">Floor {fIdx + 1}</span>
-                                  {fIdx > 0 && (
-                                    <button type="button" onClick={() => handleFloorSameAsAbove(idx, fIdx)} className="flex items-center gap-1 text-[10px] text-blue-600 hover:text-blue-800 font-medium border border-blue-200 bg-blue-50 px-2 py-0.5 rounded">
-                                      <Copy className="w-3 h-3" /> Same as above
+                            <div className="flex flex-wrap gap-2">
+                              <button type="button" onClick={() => addFloorSlot(idx, '')} className="flex items-center gap-1 text-xs text-gray-700 hover:text-gray-900 font-medium border border-gray-300 bg-white px-3 py-1.5 rounded-lg">
+                                <Plus className="w-3.5 h-3.5" /> Add Floor
+                              </button>
+                              <button type="button" onClick={() => addFloorToWing(idx, 'Ground Floor')} className="flex items-center gap-1 text-xs text-green-700 hover:text-green-900 font-medium border border-green-200 bg-green-50 px-3 py-1.5 rounded-lg">
+                                <Plus className="w-3.5 h-3.5" /> Add Ground Floor
+                              </button>
+                              <button type="button" onClick={() => addFloorToWing(idx, 'Parking')} className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800 font-medium border border-blue-200 bg-blue-50 px-3 py-1.5 rounded-lg">
+                                <Plus className="w-3.5 h-3.5" /> Add Parking Floor
+                              </button>
+                              <button type="button" onClick={() => addFloorToWing(idx, 'Commercial')} className="flex items-center gap-1 text-xs text-purple-600 hover:text-purple-800 font-medium border border-purple-200 bg-purple-50 px-3 py-1.5 rounded-lg">
+                                <Plus className="w-3.5 h-3.5" /> Add Commercial Floor
+                              </button>
+                            </div>
+                          </div>
+
+                          {wingFloors.length === 0 && (
+                            <p className="text-xs text-gray-500 bg-white border border-dashed border-gray-300 rounded-lg p-3">
+                              No floors added yet. Use &quot;Generate Floor Slots&quot; or add a floor one by one.
+                            </p>
+                          )}
+
+                          {wingFloors.map((floor, fIdx) => {
+                            const floorKey = idx + '-' + fIdx;
+                            const floorCollapsed = !!collapsedFloors[floorKey];
+                            const typeSelected = !!floor.type;
+                            return (
+                              <div key={fIdx} className="bg-white rounded-lg border border-gray-200 overflow-hidden">
+                                <div className="flex items-center justify-between gap-2 p-3 bg-gray-50/60">
+                                  <button type="button" onClick={() => toggleCollapsed(setCollapsedFloors, floorKey)} className="flex items-center gap-2 text-xs font-bold text-gray-700 hover:text-gray-900 min-w-0">
+                                    {floorCollapsed ? <ChevronDown className="w-3.5 h-3.5 shrink-0" /> : <ChevronUp className="w-3.5 h-3.5 shrink-0" />}
+                                    <span className="truncate">{floor.name || ('Floor ' + (fIdx + 1))}</span>
+                                    {floor.type && <span className="text-[10px] font-normal text-gray-500 shrink-0">({floor.type})</span>}
+                                  </button>
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    {fIdx > 0 && (
+                                      <button type="button" onClick={() => handleFloorSameAsAbove(idx, fIdx)} className="flex items-center gap-1 text-[10px] text-blue-600 hover:text-blue-800 font-medium border border-blue-200 bg-blue-50 px-2 py-0.5 rounded">
+                                        <Copy className="w-3 h-3" /> Same as above
+                                      </button>
+                                    )}
+                                    <button type="button" onClick={() => removeFloor(idx, fIdx)} className="text-[10px] text-red-600 hover:text-red-800 font-medium border border-red-200 bg-red-50 px-2 py-0.5 rounded">
+                                      Remove
                                     </button>
-                                  )}
-                                </div>
-                                <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-                                  <div>
-                                    <label className="block text-[10px] font-semibold text-gray-500 mb-0.5">Name</label>
-                                    <input
-                                      type="text"
-                                      value={floor.name}
-                                      onChange={(e) => handleFloorChange(idx, fIdx, 'name', e.target.value)}
-                                      placeholder="e.g. Ground, 1st"
-                                      className="w-full px-2 py-1.5 border border-gray-250 rounded text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                    />
                                   </div>
-                                  <div>
-                                    <label className="block text-[10px] font-semibold text-gray-500 mb-0.5">Floor No.</label>
-                                    <input
-                                      type="number"
-                                      value={floor.floor_number}
-                                      onChange={(e) => handleFloorChange(idx, fIdx, 'floor_number', e.target.value)}
-                                      className="w-full px-2 py-1.5 border border-gray-250 rounded text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                    />
-                                  </div>
-                                  <div>
-                                    <label className="block text-[10px] font-semibold text-gray-500 mb-0.5">Type</label>
-                                    <select
-                                      value={floor.type}
-                                      onChange={(e) => handleFloorChange(idx, fIdx, 'type', e.target.value)}
-                                      className="w-full px-2 py-1.5 border border-gray-250 rounded text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                    >
-                                      <option value="">Select</option>
-                                      {FLOOR_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
-                                    </select>
-                                  </div>
-                                  {floor.type !== 'Parking' && floor.type !== 'Commercial' && (
-                                    <div>
-                                      <label className="block text-[10px] font-semibold text-gray-500 mb-0.5">No. of Flats</label>
-                                      <input
-                                        type="number"
-                                        value={floor.flats_count}
-                                        onChange={(e) => handleFloorChange(idx, fIdx, 'flats_count', e.target.value)}
-                                        min="0"
-                                        className="w-full px-2 py-1.5 border border-gray-250 rounded text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                      />
-                                    </div>
-                                  )}
                                 </div>
 
-                                {(floor.type === 'Parking' || floor.type === 'Commercial') && (
-                                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mt-2 pt-2 border-t border-gray-100">
+                                {!floorCollapsed && (
+                                <div className="p-3">
+                                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
                                     <div>
-                                      <label className="block text-[10px] font-semibold text-gray-500 mb-0.5">{floor.type === 'Parking' ? 'Parking Spots' : 'No. of Shops'}</label>
-                                      <input
-                                        type="number"
-                                        value={floor.count}
-                                        onChange={(e) => handleFloorChange(idx, fIdx, 'count', e.target.value)}
-                                        min="0"
+                                      <label className="block text-[10px] font-semibold text-gray-500 mb-0.5">Type *</label>
+                                      <select
+                                        value={floor.type}
+                                        onChange={(e) => handleFloorChange(idx, fIdx, 'type', e.target.value)}
                                         className="w-full px-2 py-1.5 border border-gray-250 rounded text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                      >
+                                        <option value="">Select type first</option>
+                                        {FLOOR_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+                                      </select>
+                                      {!typeSelected && (
+                                        <p className="mt-1 text-[10px] text-amber-600">Select floor type to configure this floor.</p>
+                                      )}
+                                    </div>
+                                    <div>
+                                      <label className="block text-[10px] font-semibold text-gray-500 mb-0.5">Name</label>
+                                      <input
+                                        type="text"
+                                        value={floor.name}
+                                        onChange={(e) => handleFloorChange(idx, fIdx, 'name', e.target.value)}
+                                        placeholder={typeSelected ? 'e.g. Ground, 1st' : 'Select type first'}
+                                        disabled={!typeSelected}
+                                        className="w-full px-2 py-1.5 border border-gray-250 rounded text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 disabled:text-gray-400"
                                       />
                                     </div>
                                     <div>
-                                      <label className="block text-[10px] font-semibold text-gray-500 mb-0.5">Area (sqft)</label>
+                                      <label className="block text-[10px] font-semibold text-gray-500 mb-0.5">Floor No.</label>
                                       <input
                                         type="number"
-                                        value={floor.area}
-                                        onChange={(e) => handleFloorChange(idx, fIdx, 'area', e.target.value)}
-                                        min="0"
-                                        step="0.01"
-                                        className="w-full px-2 py-1.5 border border-gray-250 rounded text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                        value={floor.floor_number}
+                                        onChange={(e) => handleFloorChange(idx, fIdx, 'floor_number', e.target.value)}
+                                        disabled={!typeSelected}
+                                        className="w-full px-2 py-1.5 border border-gray-250 rounded text-xs focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:bg-gray-100 disabled:text-gray-400"
                                       />
                                     </div>
-                                  </div>
-                                )}
-
-                                {floor.flats_data?.length > 0 && (
-                                  <div className="mt-2 space-y-2">
-                                    <h6 className="text-[10px] font-bold text-gray-500 uppercase">Flats</h6>
-                                    {floor.flats_data.map((flat, flIdx) => (
-                                      <div key={flIdx} className="bg-gray-50 rounded p-2 border border-gray-100">
-                                        <div className="flex items-center justify-between mb-1.5">
-                                          <span className="text-[10px] font-bold text-gray-500 uppercase">Flat {flIdx + 1}</span>
-                                          {flIdx > 0 && (
-                                            <button type="button" onClick={() => handleFlatSameAsAbove(idx, fIdx, flIdx)} className="flex items-center gap-1 text-[10px] text-blue-600 hover:text-blue-800 font-medium border border-blue-200 bg-blue-50 px-2 py-0.5 rounded">
-                                              <Copy className="w-3 h-3" /> Same as above
-                                            </button>
-                                          )}
-                                        </div>
-                                        <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-                                          <div>
-                                            <label className="block text-[10px] font-semibold text-gray-500 mb-0.5">Name</label>
-                                            <input
-                                              type="text"
-                                              value={flat.name}
-                                              onChange={(e) => handleFlatChange(idx, fIdx, flIdx, 'name', e.target.value)}
-                                              placeholder="e.g. A-101"
-                                              className="w-full px-2 py-1 border border-gray-250 rounded text-[11px] focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                            />
-                                          </div>
-                                          <div>
-                                            <label className="block text-[10px] font-semibold text-gray-500 mb-0.5">BHK Type</label>
-                                            <input
-                                              type="text"
-                                              value={flat.bhk_type}
-                                              onChange={(e) => handleFlatChange(idx, fIdx, flIdx, 'bhk_type', e.target.value)}
-                                              placeholder="e.g. 2BHK"
-                                              className="w-full px-2 py-1 border border-gray-250 rounded text-[11px] focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                            />
-                                          </div>
-                                          <div>
-                                            <label className="block text-[10px] font-semibold text-gray-500 mb-0.5">Area (sqft)</label>
-                                            <input
-                                              type="number"
-                                              value={flat.area}
-                                              onChange={(e) => handleFlatChange(idx, fIdx, flIdx, 'area', e.target.value)}
-                                              min="0"
-                                              step="0.01"
-                                              className="w-full px-2 py-1 border border-gray-250 rounded text-[11px] focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                            />
-                                          </div>
-                                        </div>
+                                    {typeSelected && floor.type !== 'Parking' && floor.type !== 'Commercial' && (
+                                      <div>
+                                        <label className="block text-[10px] font-semibold text-gray-500 mb-0.5">No. of Flats/Units</label>
+                                        <input
+                                          type="number"
+                                          value={floor.flats_count}
+                                          onChange={(e) => handleFloorChange(idx, fIdx, 'flats_count', e.target.value)}
+                                          min="0"
+                                          className="w-full px-2 py-1.5 border border-gray-250 rounded text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                        />
                                       </div>
-                                    ))}
+                                    )}
                                   </div>
+
+                                  {typeSelected && (floor.type === 'Parking' || floor.type === 'Commercial') && (
+                                    <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mt-2 pt-2 border-t border-gray-100">
+                                      <div>
+                                        <label className="block text-[10px] font-semibold text-gray-500 mb-0.5">{floor.type === 'Parking' ? 'Parking Spots' : 'No. of Shops'}</label>
+                                        <input
+                                          type="number"
+                                          value={floor.count}
+                                          onChange={(e) => handleFloorChange(idx, fIdx, 'count', e.target.value)}
+                                          min="0"
+                                          className="w-full px-2 py-1.5 border border-gray-250 rounded text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                        />
+                                      </div>
+                                      <div>
+                                        <label className="block text-[10px] font-semibold text-gray-500 mb-0.5">Area (sqft)</label>
+                                        <input
+                                          type="number"
+                                          value={floor.area}
+                                          onChange={(e) => handleFloorChange(idx, fIdx, 'area', e.target.value)}
+                                          min="0"
+                                          step="0.01"
+                                          className="w-full px-2 py-1.5 border border-gray-250 rounded text-xs focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                        />
+                                      </div>
+                                    </div>
+                                  )}
+
+                                  {typeSelected && floor.flats_data?.length > 0 && (
+                                    <div className="mt-2 space-y-2">
+                                      <h6 className="text-[10px] font-bold text-gray-500 uppercase">Flats / Units</h6>
+                                      {floor.flats_data.map((flat, flIdx) => {
+                                        const flatKey = idx + '-' + fIdx + '-' + flIdx;
+                                        const flatCollapsed = !!collapsedFlats[flatKey];
+                                        return (
+                                          <div key={flIdx} className="bg-gray-50 rounded border border-gray-100 overflow-hidden">
+                                            <div className="flex items-center justify-between gap-2 p-2">
+                                              <button type="button" onClick={() => toggleCollapsed(setCollapsedFlats, flatKey)} className="flex items-center gap-2 text-[10px] font-bold text-gray-600 hover:text-gray-900 min-w-0">
+                                                {flatCollapsed ? <ChevronDown className="w-3 h-3 shrink-0" /> : <ChevronUp className="w-3 h-3 shrink-0" />}
+                                                <span className="truncate">{flat.name || ('Flat ' + (flIdx + 1))}</span>
+                                              </button>
+                                              {flIdx > 0 && (
+                                                <button type="button" onClick={() => handleFlatSameAsAbove(idx, fIdx, flIdx)} className="flex items-center gap-1 text-[10px] text-blue-600 hover:text-blue-800 font-medium border border-blue-200 bg-blue-50 px-2 py-0.5 rounded">
+                                                  <Copy className="w-3 h-3" /> Same as above
+                                                </button>
+                                              )}
+                                            </div>
+                                            {!flatCollapsed && (
+                                            <div className="grid grid-cols-2 md:grid-cols-3 gap-2 p-2 pt-0">
+                                              <div>
+                                                <label className="block text-[10px] font-semibold text-gray-500 mb-0.5">Name</label>
+                                                <input
+                                                  type="text"
+                                                  value={flat.name}
+                                                  onChange={(e) => handleFlatChange(idx, fIdx, flIdx, 'name', e.target.value)}
+                                                  placeholder="e.g. A-101"
+                                                  className="w-full px-2 py-1 border border-gray-250 rounded text-[11px] focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                                />
+                                              </div>
+                                              <div>
+                                                <label className="block text-[10px] font-semibold text-gray-500 mb-0.5">BHK Type</label>
+                                                <input
+                                                  type="text"
+                                                  value={flat.bhk_type}
+                                                  onChange={(e) => handleFlatChange(idx, fIdx, flIdx, 'bhk_type', e.target.value)}
+                                                  placeholder="e.g. 2BHK"
+                                                  className="w-full px-2 py-1 border border-gray-250 rounded text-[11px] focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                                />
+                                              </div>
+                                              <div>
+                                                <label className="block text-[10px] font-semibold text-gray-500 mb-0.5">Area (sqft)</label>
+                                                <input
+                                                  type="number"
+                                                  value={flat.area}
+                                                  onChange={(e) => handleFlatChange(idx, fIdx, flIdx, 'area', e.target.value)}
+                                                  min="0"
+                                                  step="0.01"
+                                                  className="w-full px-2 py-1 border border-gray-250 rounded text-[11px] focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                                />
+                                              </div>
+                                            </div>
+                                            )}
+                                          </div>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
+                                </div>
                                 )}
                               </div>
-                            ))}
-                          </div>
-                        )}
-
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          <button type="button" onClick={() => addFloorToWing(idx, 'Parking')} className="flex items-center gap-1 text-xs text-blue-600 hover:text-blue-800 font-medium border border-blue-200 bg-blue-50 px-3 py-1.5 rounded-lg">
-                            <Plus className="w-3.5 h-3.5" /> Add Parking Floor
-                          </button>
-                          <button type="button" onClick={() => addFloorToWing(idx, 'Commercial')} className="flex items-center gap-1 text-xs text-purple-600 hover:text-purple-800 font-medium border border-purple-200 bg-purple-50 px-3 py-1.5 rounded-lg">
-                            <Plus className="w-3.5 h-3.5" /> Add Commercial Floor
-                          </button>
+                            );
+                          })}
                         </div>
+                        </div>
+                        )}
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
