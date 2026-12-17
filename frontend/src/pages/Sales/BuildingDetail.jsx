@@ -10,7 +10,7 @@ import { format } from 'date-fns';
 import { formatBytes, uploadErrorMessage, MAX_UPLOAD_BYTES } from '../../utils/fileUpload';
 
 const TABS = ['Overview', 'Wings', 'Site Visits', 'Follow-ups', 'Opportunities', 'Invoices', 'Fire Systems', 'Contacts', 'AMCs', 'Documents'];
-const FIRE_SYSTEM_TYPES = ['Fire Fighting', 'Fire Alarm', 'Fire Sprinkler', 'Fire Hydrant', 'Fire Extinguisher', 'Emergency Lighting', 'Smoke Detector', 'Others'];
+const FIRE_SYSTEM_TYPES = ['Fire Fighting', 'Fire Alarm', 'Fire Sprinkler', 'Fire Hydrant', 'Fire Extinguisher', 'Emergency Lighting', 'Smoke Detector', 'Stack Parking', 'Stilt Parking', 'Others'];
 const FIRE_SYSTEM_MAIN_TYPES = [
   'Downcomer System',
   'Sprinkler System',
@@ -20,13 +20,26 @@ const FIRE_SYSTEM_MAIN_TYPES = [
   'Fire Alarm',
   'CCTV',
   'Biometric',
+  'Stack Parking',
+  'Stilt Parking',
   'Others',
 ];
 const FIRE_SYSTEM_SUB_TYPES = {
   'Fire Alarm': ['Conventional', 'Public Addressable', 'Semi Addressable'],
   'CCTV': ['IP Camera', 'Analog Camera'],
 };
-const CONTACT_CATEGORIES = ['society', 'developer', 'architect', 'pmc', 'other'];
+const CONTACT_CATEGORIES = ['society', 'chairman', 'secretary', 'treasurer', 'security', 'developer', 'architect', 'pmc', 'other'];
+const CONTACT_CATEGORY_LABELS = {
+  society: 'Society',
+  chairman: 'Chairman',
+  secretary: 'Secretary',
+  treasurer: 'Treasurer',
+  security: 'Security',
+  developer: 'Developer',
+  architect: 'Architect',
+  pmc: 'PMC',
+  other: 'Other',
+};
 const DOC_CATEGORIES = ['Fire NOC', 'Building Plan', 'NOC Certificate', 'AMC Agreement', 'PMC Document', 'Quotation', 'Invoice', 'Site Photo', 'Other'];
 
 export default function BuildingDetail() {
@@ -191,7 +204,7 @@ export default function BuildingDetail() {
       a.remove();
     } catch (err) {
       console.error('PDF download failed:', err);
-      alert('Failed to download PDF report.');
+      alert(err?.message || 'Failed to download PDF report.');
     }
   };
 
@@ -702,8 +715,19 @@ function ContactsTab({ contacts, buildingId, reload, editing }) {
           <div className="grid grid-cols-3 gap-3">
             <input placeholder="Full Name" value={form.full_name} onChange={e => setForm({ ...form, full_name: e.target.value })} className="px-3 py-2 border rounded-lg text-sm" />
             <input placeholder="Role (e.g. Secretary)" value={form.role} onChange={e => setForm({ ...form, role: e.target.value })} className="px-3 py-2 border rounded-lg text-sm" />
-            <select value={form.role_category} onChange={e => setForm({ ...form, role_category: e.target.value })} className="px-3 py-2 border rounded-lg text-sm">
-              {CONTACT_CATEGORIES.map(c => <option key={c} value={c}>{c.charAt(0).toUpperCase() + c.slice(1)}</option>)}
+            <select
+              value={form.role_category}
+              onChange={e => {
+                const val = e.target.value;
+                setForm(f => ({
+                  ...f,
+                  role_category: val,
+                  role: f.role || (CONTACT_CATEGORY_LABELS[val] && !['society', 'other', 'developer', 'architect', 'pmc'].includes(val) ? CONTACT_CATEGORY_LABELS[val] : f.role),
+                }));
+              }}
+              className="px-3 py-2 border rounded-lg text-sm"
+            >
+              {CONTACT_CATEGORIES.map(c => <option key={c} value={c}>{CONTACT_CATEGORY_LABELS[c] || c}</option>)}
             </select>
             <input placeholder="Mobile" value={form.mobile_number} onChange={e => setForm({ ...form, mobile_number: e.target.value })} className="px-3 py-2 border rounded-lg text-sm" />
             <input placeholder="WhatsApp" value={form.whatsapp_number} onChange={e => setForm({ ...form, whatsapp_number: e.target.value })} className="px-3 py-2 border rounded-lg text-sm" />
@@ -723,7 +747,7 @@ function ContactsTab({ contacts, buildingId, reload, editing }) {
               <div>
                 <p className="font-medium text-gray-900">{contact.full_name}</p>
                 <p className="text-sm text-gray-500">{contact.role}</p>
-                <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded">{contact.role_category}</span>
+                <span className="text-xs bg-gray-100 text-gray-600 px-2 py-0.5 rounded">{CONTACT_CATEGORY_LABELS[contact.role_category] || contact.role_category}</span>
               </div>
               {editing && <div className="flex gap-1">
                 <button onClick={() => { setForm({ full_name: contact.full_name, role: contact.role, role_category: contact.role_category, mobile_number: contact.mobile_number || '', whatsapp_number: contact.whatsapp_number || '', email: contact.email || '', notes: contact.notes || '' }); setEditingId(contact.id); setShowForm(true); }} className="text-blue-600 hover:text-blue-800 text-xs">Edit</button>

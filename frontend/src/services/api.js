@@ -57,7 +57,9 @@ const handleResponse = async (response) => {
 };
 
 const buildBlobHeaders = () => {
-  const headers = {};
+  const headers = {
+    'Accept': 'application/json,application/pdf,*/*',
+  };
   const token = getAuthToken();
   if (token) {
     headers.Authorization = `Bearer ${token}`;
@@ -252,7 +254,20 @@ const api = {
       credentials: 'include',
     });
     if (!response.ok) {
-      const error = new Error('API Error');
+      let message = `API Error (${response.status})`;
+      try {
+        const contentType = response.headers.get('content-type') || '';
+        if (contentType.includes('application/json')) {
+          const data = await response.json();
+          message = data?.message || data?.error || message;
+        } else {
+          const text = await response.text();
+          if (text) message = text.slice(0, 200);
+        }
+      } catch (_) {
+        // ignore parse errors
+      }
+      const error = new Error(message);
       error.response = { status: response.status, statusText: response.statusText };
       throw error;
     }

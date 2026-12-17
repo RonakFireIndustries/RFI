@@ -13,26 +13,45 @@ class ReportController extends Controller
 {
     use ApiResponse;
 
-    public function buildingReport(Request $request, Building $building): \Symfony\Component\HttpFoundation\StreamedResponse|JsonResponse
+    public function buildingReport(Request $request, Building $building): mixed
     {
-        $this->authorize('buildings.view');
+        try {
+            $this->authorize('buildings.view');
 
-        $building->load([
-            'wings', 'statuses', 'fireSystems', 'contacts',
-            'siteVisits.photos', 'siteVisits.voiceNotes',
-            'opportunities.workTypes',
-        ]);
+            $relations = ['wings', 'statuses', 'fireSystems', 'contacts', 'siteVisits', 'opportunities'];
+            foreach (array_merge($relations, ['siteVisits.photos', 'siteVisits.voiceNotes', 'opportunities.workTypes']) as $relation) {
+                try {
+                    $building->loadMissing($relation);
+                } catch (\Throwable $e) {
+                    // If relation can't be loaded, set safe default so the view doesn't crash.
+                    $name = str_contains($relation, '.') ? explode('.', $relation)[0] : $relation;
+                    if (! $building->relationLoaded($name)) {
+                        $building->setRelation($name, collect());
+                    }
+                }
+            }
+            // Ensure view always has collections even if something was skipped.
+            foreach (['wings', 'statuses', 'fireSystems', 'contacts', 'siteVisits', 'opportunities'] as $relation) {
+                if (! $building->relationLoaded($relation)) {
+                    $building->setRelation($relation, collect());
+                }
+            }
 
-        $format = $request->input('format', 'pdf');
+            $format = $request->input('format', 'pdf');
 
-        if ($format === 'pdf') {
-            $pdf = Pdf::loadView('reports.building', compact('building'));
-            $pdf->setPaper('a4', 'portrait');
+            if ($format === 'pdf') {
+                $pdf = Pdf::loadView('reports.building', compact('building'));
+                $pdf->setPaper('a4', 'portrait');
 
-            return $pdf->download("building-report-{$building->id}.pdf");
+                return $pdf->download("building-report-{$building->id}.pdf");
+            }
+
+            return $this->success('Building report data', ['building' => $building]);
+        } catch (\Throwable $e) {
+            report($e);
+            $message = config('app.debug') ? $e->getMessage() : 'Failed to generate building report.';
+            return $this->error($message, [], 500);
         }
-
-        return $this->success('Building report data', ['building' => $building]);
     }
 
     public function opportunityReport(Request $request): JsonResponse

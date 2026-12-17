@@ -311,7 +311,7 @@ class BuildingDetailController extends Controller
         $validated = $request->validate([
             'full_name' => ['required', 'string', 'max:255'],
             'role' => ['required', 'string', 'max:255'],
-            'role_category' => ['sometimes', 'string', 'in:society,developer,architect,pmc,other'],
+            'role_category' => ['sometimes', 'string', 'in:society,developer,architect,pmc,secretary,chairman,treasurer,security,other'],
             'mobile_number' => ['nullable', 'string', 'max:20'],
             'whatsapp_number' => ['nullable', 'string', 'max:20'],
             'email' => ['nullable', 'email', 'max:255'],
@@ -329,7 +329,7 @@ class BuildingDetailController extends Controller
         $validated = $request->validate([
             'full_name' => ['sometimes', 'string', 'max:255'],
             'role' => ['sometimes', 'string', 'max:255'],
-            'role_category' => ['sometimes', 'string', 'in:society,developer,architect,pmc,other'],
+            'role_category' => ['sometimes', 'string', 'in:society,developer,architect,pmc,secretary,chairman,treasurer,security,other'],
             'mobile_number' => ['nullable', 'string', 'max:20'],
             'whatsapp_number' => ['nullable', 'string', 'max:20'],
             'email' => ['nullable', 'email', 'max:255'],

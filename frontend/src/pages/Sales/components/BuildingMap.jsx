@@ -70,20 +70,52 @@ const MemoizedMarker = memo(function BuildingMarker({ building, onClick }) {
 });
 
 const MemoizedInfoContent = memo(function InfoContent({ building, onClose, onViewDetails }) {
+  const address = [building.address, building.city, building.state, building.pincode].filter(Boolean).join(', ');
+
   return (
-    <div className="p-1 max-w-[250px]">
-      <h3 className="font-semibold text-gray-900 text-sm">{building.name}</h3>
-      <p className="text-xs text-gray-500 mt-1">{building.address || ''} {building.city || ''}</p>
+    <div style={{ backgroundColor: '#ffffff', color: '#111827', padding: '12px 14px', minWidth: '220px', maxWidth: '280px', lineHeight: 1.4 }}>
+      <h3 style={{ margin: 0, fontSize: '14px', fontWeight: 700, color: '#111827' }}>
+        {building.name || 'Unnamed Building'}
+      </h3>
+      {address && (
+        <p style={{ margin: '6px 0 0', fontSize: '12px', color: '#4B5563' }}>
+          {address}
+        </p>
+      )}
       {building.statuses?.length > 0 && (
-        <div className="flex flex-wrap gap-1 mt-2">
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px', marginTop: '10px' }}>
           {building.statuses.map(s => (
-            <span key={s.id} className="text-[10px] text-white px-1.5 py-0.5 rounded" style={{ backgroundColor: s.color }}>{s.name}</span>
+            <span
+              key={s.id}
+              style={{
+                fontSize: '10px',
+                color: '#ffffff',
+                backgroundColor: s.color || '#6B7280',
+                padding: '2px 6px',
+                borderRadius: '9999px',
+              }}
+            >
+              {s.name}
+            </span>
           ))}
         </div>
       )}
-      <div className="mt-2">
-        <button onClick={() => onViewDetails(building)} className="text-xs text-red-600 hover:text-red-700 font-medium">
-          View Details →
+      <div style={{ marginTop: '12px' }}>
+        <button
+          type="button"
+          onClick={() => onViewDetails(building)}
+          style={{
+            background: 'none',
+            border: 'none',
+            padding: 0,
+            margin: 0,
+            fontSize: '12px',
+            fontWeight: 600,
+            color: '#DC2626',
+            cursor: 'pointer',
+          }}
+        >
+          View Details ?
         </button>
       </div>
     </div>

@@ -23,6 +23,8 @@ const FIRE_SYSTEM_MAIN_TYPES = [
   'Fire Alarm',
   'CCTV',
   'Biometric',
+  'Stack Parking',
+  'Stilt Parking',
   'Others',
 ];
 
@@ -100,6 +102,13 @@ export default function Buildings() {
   const [nocFile, setNocFile] = useState(null);
   const [existingNoc, setExistingNoc] = useState(null); // { path, name }
   const [removeExistingNoc, setRemoveExistingNoc] = useState(false);
+  const defaultKeyContacts = () => ([
+    { id: null, role_category: 'chairman', role: 'Chairman', full_name: '', mobile_number: '', email: '' },
+    { id: null, role_category: 'secretary', role: 'Secretary', full_name: '', mobile_number: '', email: '' },
+    { id: null, role_category: 'treasurer', role: 'Treasurer', full_name: '', mobile_number: '', email: '' },
+    { id: null, role_category: 'security', role: 'Security', full_name: '', mobile_number: '', email: '' },
+  ]);
+  const [keyContacts, setKeyContacts] = useState(defaultKeyContacts());
   const { submitting, guard } = useSubmitGuard();
 
   useEffect(() => {
@@ -314,6 +323,7 @@ export default function Buildings() {
     setNocFile(null);
     setExistingNoc(null);
     setRemoveExistingNoc(false);
+    setKeyContacts(defaultKeyContacts());
     setIsModalOpen(true);
   };
 
@@ -361,12 +371,27 @@ export default function Buildings() {
     setNocFile(null);
     setRemoveExistingNoc(false);
     setExistingNoc(b.noc_file_path ? { path: b.noc_file_path, name: b.noc_file_name || 'NOC document' } : null);
+    setKeyContacts(defaultKeyContacts());
     try {
       const wings = await buildingDetailService.getWings(b.id);
       const floors = await buildingDetailService.getFloors(b.id);
       const flats = await buildingDetailService.getFlats(b.id);
       const pmcDocuments = await salesDocumentService.list({ building_id: b.id, category: 'PMC Document' });
+      const existingContacts = await buildingDetailService.getContacts(b.id);
       setPmcDocs(Array.isArray(pmcDocuments) ? pmcDocuments : []);
+
+      const contactsList = Array.isArray(existingContacts) ? existingContacts : [];
+      setKeyContacts((prev) => prev.map((row) => {
+        const found = contactsList.find((c) => (c.role_category || '').toLowerCase() === row.role_category);
+        return found ? {
+          ...row,
+          id: found.id,
+          full_name: found.full_name || '',
+          mobile_number: found.mobile_number || '',
+          email: found.email || '',
+          role: found.role || row.role,
+        } : row;
+      }));
 
       const wingsList = Array.isArray(wings) ? wings : [];
       const floorsList = Array.isArray(floors) ? floors : [];
@@ -467,6 +492,39 @@ export default function Buildings() {
       const failedFiles = [];
       const uploadFailures = [];
 
+      // Save key committee contacts (Chairman/Secretary/Treasurer/Security).
+      if (buildingId) {
+        for (const contact of keyContacts) {
+          const fullName = (contact.full_name || '').trim();
+          const mobile = (contact.mobile_number || '').trim();
+          const email = (contact.email || '').trim();
+          const hasData = fullName || mobile || email;
+          try {
+            if (contact.id && !hasData) {
+              await buildingDetailService.removeContact(buildingId, contact.id);
+            } else if (contact.id && hasData) {
+              await buildingDetailService.updateContact(buildingId, contact.id, {
+                full_name: fullName || contact.role,
+                role: contact.role,
+                role_category: contact.role_category,
+                mobile_number: mobile || null,
+                email: email || null,
+              });
+            } else if (!contact.id && hasData) {
+              await buildingDetailService.createContact(buildingId, {
+                full_name: fullName || contact.role,
+                role: contact.role,
+                role_category: contact.role_category,
+                mobile_number: mobile || null,
+                email: email || null,
+              });
+            }
+          } catch (contactErr) {
+            uploadFailures.push(`${contact.role} contact — ${uploadErrorMessage(contactErr)}`);
+          }
+        }
+      }
+
       // Upload/replace NOC file for the saved building (single file).
       if (buildingId && nocFile) {
         try {
@@ -523,6 +581,7 @@ export default function Buildings() {
       setNocFile(null);
       setExistingNoc(null);
       setRemoveExistingNoc(false);
+      setKeyContacts(defaultKeyContacts());
       fetchBuildings({ search, status: statusFilter, page: currentPage, per_page: 1000 });
     } catch (err) {
       const serverMessage = err.response?.data?.message || '';
@@ -1280,6 +1339,62 @@ export default function Buildings() {
                       ))}
                     </div>
                   )}
+                </div>
+              </div>
+
+              <div>
+                <h4 className="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">Committee Contacts</h4>
+                <p className="text-xs text-gray-500 mb-3">Add key society contacts (Secretary, Chairman, Treasurer, Security, etc.).</p>
+                <div className="space-y-3">
+                  {keyContacts.map((contact, idx) => (
+                    <div key={contact.role_category} className="grid grid-cols-1 md:grid-cols-4 gap-3 p-3 bg-gray-50 rounded-lg border border-gray-200">
+                      <div className="md:col-span-1">
+                        <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Role</label>
+                        <div className="px-3 py-2 text-sm font-medium text-gray-800 bg-white border border-gray-200 rounded-lg">
+                          {contact.role}
+                        </div>
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Name</label>
+                        <input
+                          type="text"
+                          value={contact.full_name}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setKeyContacts((prev) => prev.map((c, i) => i === idx ? { ...c, full_name: val } : c));
+                          }}
+                          className="w-full px-3 py-2 border border-gray-250 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          placeholder={`${contact.role} name`}
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Mobile Number</label>
+                        <input
+                          type="text"
+                          value={contact.mobile_number}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setKeyContacts((prev) => prev.map((c, i) => i === idx ? { ...c, mobile_number: val } : c));
+                          }}
+                          className="w-full px-3 py-2 border border-gray-250 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          placeholder="Mobile number"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-bold text-gray-700 uppercase mb-1">Email</label>
+                        <input
+                          type="email"
+                          value={contact.email}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setKeyContacts((prev) => prev.map((c, i) => i === idx ? { ...c, email: val } : c));
+                          }}
+                          className="w-full px-3 py-2 border border-gray-250 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                          placeholder="Email (optional)"
+                        />
+                      </div>
+                    </div>
+                  ))}
                 </div>
               </div>
 
