@@ -45,4 +45,16 @@ export const buildingDetailService = {
   getFollowUps: async (buildingId) => unwrapList((await api.get(`/buildings/${buildingId}/follow-ups`)).data),
   getOpportunities: async (buildingId) => unwrapList((await api.get(`/buildings/${buildingId}/opportunities`)).data),
   getInvoices: async (buildingId) => unwrapList((await api.get(`/buildings/${buildingId}/invoices`)).data),
+
+  // Rooms & room components (all buildings)
+  getRooms: async (buildingId) => unwrapList((await api.get(`/buildings/${buildingId}/rooms`)).data),
+  createRoom: async (buildingId, payload) => unwrapItem((await api.post(`/buildings/${buildingId}/rooms`, payload)).data),
+  updateRoom: async (buildingId, roomId, payload) => unwrapItem((await api.put(`/buildings/${buildingId}/rooms/${roomId}`, payload)).data),
+  removeRoom: async (buildingId, roomId) => api.delete(`/buildings/${buildingId}/rooms/${roomId}`),
+
+  getRoomProducts: async (buildingId) => unwrapList((await api.get(`/buildings/${buildingId}/room-products`)).data),
+  createRoomProduct: async (buildingId, payload) => unwrapItem((await api.post(`/buildings/${buildingId}/room-products`, payload)).data),
+  updateRoomProduct: async (buildingId, roomProductId, payload) => unwrapItem((await api.put(`/buildings/${buildingId}/room-products/${roomProductId}`, payload)).data),
+  removeRoomProduct: async (buildingId, roomProductId) => api.delete(`/buildings/${buildingId}/room-products/${roomProductId}`),
+  getRoomComponentsSummary: async (buildingId) => unwrapItem((await api.get(`/buildings/${buildingId}/room-components-summary`)).data),
 };

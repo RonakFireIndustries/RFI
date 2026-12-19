@@ -465,6 +465,17 @@ Route::prefix('v1')->group(function () {
     Route::put('/buildings/{building}/flat-products/{flatProduct}', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'updateFlatProduct']);
     Route::delete('/buildings/{building}/flat-products/{flatProduct}', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'destroyFlatProduct']);
 
+    // Building Rooms & Components (designer/admin) - available for all buildings
+    Route::get('/buildings/{building}/rooms', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'rooms']);
+    Route::post('/buildings/{building}/rooms', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'storeRoom']);
+    Route::put('/buildings/{building}/rooms/{room}', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'updateRoom']);
+    Route::delete('/buildings/{building}/rooms/{room}', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'destroyRoom']);
+    Route::get('/buildings/{building}/room-products', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'roomProducts']);
+    Route::post('/buildings/{building}/room-products', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'storeRoomProduct']);
+    Route::put('/buildings/{building}/room-products/{roomProduct}', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'updateRoomProduct']);
+    Route::delete('/buildings/{building}/room-products/{roomProduct}', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'destroyRoomProduct']);
+    Route::get('/buildings/{building}/room-components-summary', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'roomComponentsSummary']);
+
     // Fire Systems
     Route::get('/buildings/{building}/fire-systems', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'fireSystems']);
     Route::post('/buildings/{building}/fire-systems', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'storeFireSystem']);

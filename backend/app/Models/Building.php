@@ -87,6 +87,16 @@ class Building extends Model
         return $this->hasMany(BuildingFlatProduct::class);
     }
 
+    public function rooms(): HasMany
+    {
+        return $this->hasMany(BuildingRoom::class);
+    }
+
+    public function roomProducts(): HasMany
+    {
+        return $this->hasMany(BuildingRoomProduct::class);
+    }
+
     public function statuses(): BelongsToMany
     {
         return $this->belongsToMany(BuildingStatus::class, 'building_status_mapping');

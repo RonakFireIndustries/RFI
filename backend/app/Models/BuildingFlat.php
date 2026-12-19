@@ -36,4 +36,9 @@ class BuildingFlat extends Model
     {
         return $this->hasMany(BuildingFlatProduct::class, 'flat_id');
     }
+
+    public function rooms(): HasMany
+    {
+        return $this->hasMany(BuildingRoom::class, 'flat_id');
+    }
 }

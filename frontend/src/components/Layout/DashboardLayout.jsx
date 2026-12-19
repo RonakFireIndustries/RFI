@@ -69,6 +69,7 @@ import Sites from '@/pages/Sites/Sites';
 import SiteDetail from '@/pages/Sites/SiteDetail';
 import SiteAssignments from '@/pages/Sites/SiteAssignments';
 import Buildings from '@/pages/Buildings/Buildings';
+import RoomComponents from '@/pages/Buildings/RoomComponents';
 import FireExtinguishers from '@/pages/FireExtinguishers/FireExtinguishers';
 import QuotationsPage from '@/pages/Quotations/QuotationsPage';
 import ChatPage from '@/pages/Chat/ChatPage';
@@ -776,6 +777,17 @@ export default function DashboardLayout() {
                 }
               />
               <Route path="buildings" element={<Buildings />} />
+              <Route
+                path="room-components"
+                element={
+                  <PermissionGuard
+                    permission="buildings.view"
+                    fallback={<AccessDenied title="Room Components" permission="buildings.view" />}
+                  >
+                    <RoomComponents />
+                  </PermissionGuard>
+                }
+              />
               <Route path="extinguishers" element={<FireExtinguishers />} />
               <Route path="quotations" element={<QuotationsPage />} />
               <Route path="buildings/new" element={<Navigate to="/dashboard/buildings" replace />} />

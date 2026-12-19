@@ -11,6 +11,8 @@ use App\Models\BuildingWing;
 use App\Models\BuildingFloor;
 use App\Models\BuildingFlat;
 use App\Models\BuildingFlatProduct;
+use App\Models\BuildingRoom;
+use App\Models\BuildingRoomProduct;
 use App\Models\FireSystem;
 use App\Http\Resources\BuildingResource;
 use App\Traits\ApiResponse;
@@ -508,5 +510,244 @@ class BuildingDetailController extends Controller
         }
 
         return $this->success('Invoices retrieved', ['invoices' => $invoices]);
+    }
+
+    // ==================== Building Rooms & Room Components ====================
+
+    public function rooms(Building $building): JsonResponse
+    {
+        $this->authorize('buildings.view');
+
+        $rooms = $building->rooms()
+            ->with(['flat.wing', 'flat.floor', 'floor', 'wing'])
+            ->orderBy('name')
+            ->get();
+
+        return $this->success('Rooms retrieved', ['rooms' => $rooms]);
+    }
+
+    public function storeRoom(Request $request, Building $building): JsonResponse
+    {
+        $this->authorize('buildings.update');
+
+        $validated = $request->validate([
+            'flat_id' => ['required', 'exists:building_flats,id'],
+            'name' => ['required', 'string', 'max:255'],
+            'notes' => ['nullable', 'string'],
+        ]);
+
+        $flat = $building->flats()->with(['floor', 'wing'])->findOrFail($validated['flat_id']);
+
+        $room = $building->rooms()->create([
+            'flat_id' => $flat->id,
+            'floor_id' => $flat->floor_id,
+            'wing_id' => $flat->wing_id,
+            'name' => $validated['name'],
+            'notes' => $validated['notes'] ?? null,
+        ]);
+
+        $room->load(['flat.wing', 'flat.floor', 'floor', 'wing']);
+
+        return $this->success('Room created', ['room' => $room], [], 201);
+    }
+
+    public function updateRoom(Request $request, Building $building, BuildingRoom $room): JsonResponse
+    {
+        $this->authorize('buildings.update');
+        $this->ensureRoomOwned($building, $room);
+
+        $validated = $request->validate([
+            'flat_id' => ['sometimes', 'required', 'exists:building_flats,id'],
+            'name' => ['sometimes', 'required', 'string', 'max:255'],
+            'notes' => ['nullable', 'string'],
+        ]);
+
+        if (array_key_exists('flat_id', $validated)) {
+            $flat = $building->flats()->with(['floor', 'wing'])->findOrFail($validated['flat_id']);
+            $validated['floor_id'] = $flat->floor_id;
+            $validated['wing_id'] = $flat->wing_id;
+        }
+
+        $room->update($validated);
+        $room->load(['flat.wing', 'flat.floor', 'floor', 'wing']);
+
+        return $this->success('Room updated', ['room' => $room]);
+    }
+
+    public function destroyRoom(Building $building, BuildingRoom $room): JsonResponse
+    {
+        $this->authorize('buildings.update');
+        $this->ensureRoomOwned($building, $room);
+
+        $room->delete();
+        return $this->success('Room deleted');
+    }
+
+    public function roomProducts(Building $building): JsonResponse
+    {
+        $this->authorize('buildings.view');
+
+        $products = $building->roomProducts()
+            ->with(['room.flat.wing', 'room.flat.floor', 'room.floor', 'room.wing', 'product.unit', 'unit'])
+            ->latest()
+            ->get();
+
+        return $this->success('Room products retrieved', ['room_products' => $products]);
+    }
+
+    public function storeRoomProduct(Request $request, Building $building): JsonResponse
+    {
+        $this->authorize('buildings.update');
+
+        $validated = $request->validate([
+            'room_id' => ['required', 'exists:building_rooms,id'],
+            'product_id' => ['required', 'exists:products,id'],
+            'quantity' => ['required', 'numeric', 'min:0'],
+            'unit_id' => ['nullable', 'exists:units,id'],
+            'notes' => ['nullable', 'string'],
+        ]);
+
+        $room = $building->rooms()->findOrFail($validated['room_id']);
+
+        $unitId = $validated['unit_id'] ?? null;
+
+        // Merge: same room + product + unit => sum quantity.
+        $existing = $building->roomProducts()
+            ->where('room_id', $room->id)
+            ->where('product_id', $validated['product_id'])
+            ->where(function ($q) use ($unitId) {
+                if ($unitId === null) {
+                    $q->whereNull('unit_id');
+                } else {
+                    $q->where('unit_id', $unitId);
+                }
+            })
+            ->first();
+
+        if ($existing) {
+            $existing->quantity = (float) $existing->quantity + (float) $validated['quantity'];
+            if (!empty($validated['notes'])) {
+                $existing->notes = trim(($existing->notes ? $existing->notes . "\n" : '') . $validated['notes']);
+            }
+            $existing->save();
+            $roomProduct = $existing;
+        } else {
+            $roomProduct = $building->roomProducts()->create([
+                'room_id' => $room->id,
+                'product_id' => $validated['product_id'],
+                'quantity' => $validated['quantity'],
+                'unit_id' => $unitId,
+                'notes' => $validated['notes'] ?? null,
+            ]);
+        }
+
+        $roomProduct->load(['room.flat.wing', 'room.flat.floor', 'room.floor', 'room.wing', 'product.unit', 'unit']);
+
+        return $this->success($existing ? 'Room product merged' : 'Room product created', ['room_product' => $roomProduct], [], $existing ? 200 : 201);
+    }
+
+    public function updateRoomProduct(Request $request, Building $building, BuildingRoomProduct $roomProduct): JsonResponse
+    {
+        $this->authorize('buildings.update');
+        $this->ensureRoomProductOwned($building, $roomProduct);
+
+        $validated = $request->validate([
+            'room_id' => ['sometimes', 'required', 'exists:building_rooms,id'],
+            'product_id' => ['sometimes', 'required', 'exists:products,id'],
+            'quantity' => ['sometimes', 'required', 'numeric', 'min:0'],
+            'unit_id' => ['nullable', 'exists:units,id'],
+            'notes' => ['nullable', 'string'],
+        ]);
+
+        if (array_key_exists('room_id', $validated)) {
+            $building->rooms()->findOrFail($validated['room_id']);
+        }
+
+        $roomProduct->update($validated);
+        $roomProduct->load(['room.flat.wing', 'room.flat.floor', 'room.floor', 'room.wing', 'product.unit', 'unit']);
+
+        return $this->success('Room product updated', ['room_product' => $roomProduct]);
+    }
+
+    public function destroyRoomProduct(Building $building, BuildingRoomProduct $roomProduct): JsonResponse
+    {
+        $this->authorize('buildings.update');
+        $this->ensureRoomProductOwned($building, $roomProduct);
+
+        $roomProduct->delete();
+        return $this->success('Room product deleted');
+    }
+
+    public function roomComponentsSummary(Building $building): JsonResponse
+    {
+        $this->authorize('buildings.view');
+
+        $rows = $building->roomProducts()
+            ->with(['room.floor', 'room.wing', 'product', 'unit'])
+            ->get();
+
+        $byFloor = [];
+        $buildingTotals = [];
+
+        foreach ($rows as $row) {
+            $floorId = $row->room?->floor_id ?? 0;
+            $floorName = $row->room?->floor?->name ?? 'Unassigned Floor';
+            $wingName = $row->room?->wing?->name;
+            $floorLabel = $wingName ? ($wingName . ' - ' . $floorName) : $floorName;
+            $productName = $row->product?->name ?? 'Unknown Product';
+            $unitName = $row->unit?->name ?? ($row->product?->unit?->name ?? '—');
+            $key = $row->product_id . '|' . ($row->unit_id ?? 'null');
+
+            if (!isset($byFloor[$floorId])) {
+                $byFloor[$floorId] = [
+                    'floor_id' => $row->room?->floor_id,
+                    'floor_name' => $floorName,
+                    'wing_name' => $wingName,
+                    'label' => $floorLabel,
+                    'items' => [],
+                ];
+            }
+            if (!isset($byFloor[$floorId]['items'][$key])) {
+                $byFloor[$floorId]['items'][$key] = [
+                    'product_id' => $row->product_id,
+                    'product_name' => $productName,
+                    'unit_id' => $row->unit_id,
+                    'unit_name' => $unitName,
+                    'quantity' => 0,
+                ];
+            }
+            $byFloor[$floorId]['items'][$key]['quantity'] += (float) $row->quantity;
+
+            if (!isset($buildingTotals[$key])) {
+                $buildingTotals[$key] = [
+                    'product_id' => $row->product_id,
+                    'product_name' => $productName,
+                    'unit_id' => $row->unit_id,
+                    'unit_name' => $unitName,
+                    'quantity' => 0,
+                ];
+            }
+            $buildingTotals[$key]['quantity'] += (float) $row->quantity;
+        }
+
+        $floorSummary = array_values(array_map(function ($floor) {
+            $floor['items'] = array_values($floor['items']);
+            return $floor;
+        }, $byFloor));
+
+        return $this->success('Room components summary retrieved', [
+            'floor_totals' => $floorSummary,
+            'building_totals' => array_values($buildingTotals),
+        ]);
+    }
+
+    private function ensureRoomOwned(Building $building, BuildingRoom $room): void
+    {
+        abort_unless($room->building_id === $building->id, 404, 'Room not found for this building.');
+    }
+
+    private function ensureRoomProductOwned(Building $building, BuildingRoomProduct $roomProduct): void
+    {
+        abort_unless($roomProduct->building_id === $building->id, 404, 'Room product not found for this building.');
     }
 }
