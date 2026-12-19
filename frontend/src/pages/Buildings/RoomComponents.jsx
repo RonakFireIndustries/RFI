@@ -8,6 +8,7 @@ import api from '@/services/api';
 import { buildingService } from '@/services/buildingService';
 import { buildingDetailService } from '@/services/buildingDetailService';
 import { productsService } from '@/services/productsService';
+import ProductSearchField from '@/components/Shared/ProductSearchField';
 
 const emptyRoomForm = { flat_id: '', name: '', notes: '' };
 const emptyComponentForm = { room_id: '', product_id: '', quantity: '', unit_id: '', notes: '' };
@@ -160,11 +161,10 @@ export default function RoomComponents() {
     }
   };
 
-  const onProductChange = (productId) => {
-    const product = products.find((p) => String(p.id) === String(productId));
+  const onProductSelect = (product) => {
     setComponentForm((prev) => ({
       ...prev,
-      product_id: productId,
+      product_id: product?.id ? String(product.id) : '',
       unit_id: prev.unit_id || (product?.unit_id ? String(product.unit_id) : ''),
     }));
   };
@@ -395,19 +395,15 @@ export default function RoomComponents() {
                     {rooms.length === 0 && <p className="text-xs text-amber-600 mt-1">Create a room first.</p>}
                   </div>
                   <div>
-                    <Label htmlFor="product_id">Product / Component *</Label>
-                    <select
-                      id="product_id"
-                      className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                      value={componentForm.product_id}
-                      onChange={(e) => onProductChange(e.target.value)}
-                      required
-                    >
-                      <option value="">-- Select product --</option>
-                      {products.map((p) => (
-                        <option key={p.id} value={p.id}>{p.name}{p.sku ? ` (${p.sku})` : ''}</option>
-                      ))}
-                    </select>
+                    <Label>Product / Component *</Label>
+                    <div className="mt-1">
+                      <ProductSearchField
+                        products={products}
+                        value={componentForm.product_id}
+                        onSelect={onProductSelect}
+                        placeholder="Search by name, SKU or dimension..."
+                      />
+                    </div>
                   </div>
                   <div className="grid grid-cols-2 gap-4">
                     <div>
