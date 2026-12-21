@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Pencil, Trash2, Building2, Layers, Package, Calculator, Plus } from 'lucide-react';
+import { Pencil, Trash2, Building2, Layers, Package, Calculator, Plus, Download } from 'lucide-react';
+import jsPDF from 'jspdf';
+import autoTable from 'jspdf-autotable';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -227,15 +229,242 @@ export default function RoomComponents() {
 
   const selectedRoom = rooms.find((r) => String(r.id) === String(componentForm.room_id));
 
+  const downloadPdf = () => {
+    if (!selectedBuilding) return;
+
+    const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const margin = 14;
+    const contentWidth = pageWidth - margin * 2;
+    let y = 16;
+
+    const ensureSpace = (needed = 20) => {
+      const pageHeight = doc.internal.pageSize.getHeight();
+      if (y + needed > pageHeight - 14) {
+        doc.addPage();
+        y = 16;
+      }
+    };
+
+    const addTitle = (text, size = 14) => {
+      ensureSpace(10);
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(size);
+      doc.text(text, margin, y);
+      y += 7;
+    };
+
+    const addSub = (text, size = 10) => {
+      ensureSpace(8);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(size);
+      doc.text(text, margin, y);
+      y += 5;
+    };
+
+    const addTable = (head, body) => {
+      autoTable(doc, {
+        startY: y,
+        head: [head],
+        body,
+        margin: { left: margin, right: margin },
+        styles: { fontSize: 9, cellPadding: 2, overflow: 'linebreak' },
+        headStyles: { fillColor: [240, 240, 240], textColor: [20, 20, 20], fontStyle: 'bold' },
+        theme: 'grid',
+      });
+      y = (doc.lastAutoTable?.finalY || y) + 8;
+    };
+
+    const flatLabelLocal = (flat) => {
+      if (!flat) return 'Unassigned Flat';
+      const wing = flat.wing?.name ? `${flat.wing.name} / ` : '';
+      const floor = flat.floor?.name ? `${flat.floor.name} / ` : '';
+      return `${wing}${floor}${flat.name || flat.flat_number || `Flat #${flat.id}`}`;
+    };
+
+    const fmt = (value) => {
+      const n = Number(value ?? 0);
+      if (Number.isNaN(n)) return '0';
+      return n % 1 === 0 ? String(n) : n.toFixed(3).replace(/\.?0+$/, '');
+    };
+
+    // Page 1: Building info + overall summary + rooms list
+    addTitle('Room Components Report', 16);
+    addSub(`Building: ${selectedBuilding.name || '-'}${selectedBuilding.society_name ? ` (${selectedBuilding.society_name})` : ''}`);
+    const addr = [selectedBuilding.address || selectedBuilding.area, selectedBuilding.city, selectedBuilding.state].filter(Boolean).join(', ');
+    if (addr) addSub(`Address: ${addr}`);
+    addSub(`Generated on: ${new Date().toLocaleString()}`);
+    y += 2;
+
+    addTitle('Building Total (Summary)', 12);
+    if (summary.building_totals.length === 0) {
+      addSub('No totals yet.');
+    } else {
+      addTable(
+        ['Product', 'Total Qty', 'Unit'],
+        summary.building_totals.map((item) => [item.product_name || '-', fmt(item.quantity), item.unit_name || '-'])
+      );
+    }
+
+    addTitle('Rooms List', 12);
+    if (rooms.length === 0) {
+      addSub('No rooms found.');
+    } else {
+      addTable(
+        ['Room', 'Flat / Floor', 'Notes'],
+        rooms.map((room) => [room.name || '-', flatLabelLocal(room.flat), room.notes || '-'])
+      );
+    }
+
+    // Group components by floor -> flat
+    const floorMap = new Map();
+    const floorOrder = [];
+    const ensureFloor = (floorId, label) => {
+      const key = String(floorId ?? 'none');
+      if (!floorMap.has(key)) {
+        floorMap.set(key, { key, floor_id: floorId ?? null, label: label || 'Unassigned Floor', flats: new Map(), flatOrder: [] });
+        floorOrder.push(key);
+      }
+      return floorMap.get(key);
+    };
+
+    // Seed floor order from summary
+    (summary.floor_totals || []).forEach((f) => {
+      ensureFloor(f.floor_id ?? 'none', f.label || f.floor_name || 'Unassigned Floor');
+    });
+
+    // Build flat groups from components
+    components.forEach((row) => {
+      const floorId = row.room?.floor_id ?? row.room?.flat?.floor_id ?? 'none';
+      const floorName = row.room?.floor?.name || row.room?.flat?.floor?.name || 'Unassigned Floor';
+      const wingName = row.room?.wing?.name || row.room?.flat?.wing?.name;
+      const floorLabelText = wingName ? `${wingName} - ${floorName}` : floorName;
+      const floor = ensureFloor(floorId, floorLabelText);
+
+      const flat = row.room?.flat;
+      const flatId = flat?.id ?? row.room?.flat_id ?? 'none';
+      const flatKey = String(flatId);
+      if (!floor.flats.has(flatKey)) {
+        floor.flats.set(flatKey, { key: flatKey, flat, label: flatLabelLocal(flat), rows: [] });
+        floor.flatOrder.push(flatKey);
+      }
+      floor.flats.get(flatKey).rows.push(row);
+    });
+
+    // Also include rooms that have no components? (so flat exists in structure) - skip creating empty pages per rule.
+    // Render per floor
+    floorOrder.forEach((floorKey) => {
+      const floor = floorMap.get(floorKey);
+      if (!floor) return;
+
+      const floorSummary = (summary.floor_totals || []).find((f) => String(f.floor_id ?? 'none') === String(floor.floor_id ?? 'none'))
+        || (summary.floor_totals || []).find((f) => (f.label || '') === floor.label);
+
+      // Floor summary page/section (starts new floor)
+      doc.addPage();
+      y = 16;
+      addTitle(`${floor.label}`, 14);
+      addSub('Floor Summary (all components & totals)');
+      if (!floorSummary || !(floorSummary.items || []).length) {
+        // compute from components in this floor
+        const totals = {};
+        floor.flatOrder.forEach((fk) => {
+          (floor.flats.get(fk)?.rows || []).forEach((row) => {
+            const k = `${row.product_id}|${row.unit_id ?? 'null'}`;
+            if (!totals[k]) {
+              totals[k] = {
+                product_name: row.product?.name || '-',
+                unit_name: row.unit?.name || row.product?.unit?.name || '-',
+                quantity: 0,
+              };
+            }
+            totals[k].quantity += Number(row.quantity || 0);
+          });
+        });
+        const items = Object.values(totals);
+        if (items.length === 0) addSub('No components in this floor.');
+        else addTable(['Product', 'Total Qty', 'Unit'], items.map((it) => [it.product_name, fmt(it.quantity), it.unit_name]));
+      } else {
+        addTable(
+          ['Product', 'Total Qty', 'Unit'],
+          (floorSummary.items || []).map((item) => [item.product_name || '-', fmt(item.quantity), item.unit_name || '-'])
+        );
+      }
+
+      // Flat pages (one per flat that has components)
+      floor.flatOrder.forEach((flatKey) => {
+        const flatGroup = floor.flats.get(flatKey);
+        if (!flatGroup) return;
+        const rows = flatGroup.rows || [];
+        if (rows.length === 0) {
+          // No components: fit onto previous page as a small note (no new page)
+          ensureSpace(10);
+          addSub(`${flatGroup.label}: No components.`, 9);
+          return;
+        }
+
+        doc.addPage();
+        y = 16;
+        addTitle(flatGroup.label, 13);
+        addSub(`Floor: ${floor.label}`);
+
+        addTable(
+          ['Room', 'Product', 'Qty', 'Unit', 'Notes'],
+          rows.map((row) => [
+            row.room?.name || '-',
+            `${row.product?.name || '-'}${row.product?.sku ? ` (${row.product.sku})` : ''}`,
+            fmt(row.quantity),
+            row.unit?.name || row.product?.unit?.name || '-',
+            row.notes || '-',
+          ])
+        );
+
+        // Flat total (only flat total)
+        const flatTotals = {};
+        rows.forEach((row) => {
+          const k = `${row.product_id}|${row.unit_id ?? 'null'}`;
+          if (!flatTotals[k]) {
+            flatTotals[k] = {
+              product_name: row.product?.name || '-',
+              unit_name: row.unit?.name || row.product?.unit?.name || '-',
+              quantity: 0,
+            };
+          }
+          flatTotals[k].quantity += Number(row.quantity || 0);
+        });
+        addTitle('Flat Total', 11);
+        addTable(
+          ['Product', 'Total Qty', 'Unit'],
+          Object.values(flatTotals).map((it) => [it.product_name, fmt(it.quantity), it.unit_name])
+        );
+      });
+    });
+
+    const safeName = (selectedBuilding.name || 'building').replace(/[^a-z0-9-_]+/gi, '_').toLowerCase();
+    doc.save(`room-components-${safeName}.pdf`);
+  };
+
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-          <Package className="w-6 h-6 text-primary" /> Room Components
-        </h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Create rooms inside flats and track how much product/component is used in each room.
-        </p>
+      <div className="flex items-start justify-between gap-4 flex-wrap">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
+            <Package className="w-6 h-6 text-primary" /> Room Components
+          </h1>
+          <p className="text-sm text-muted-foreground mt-1">
+            Create rooms inside flats and track how much product/component is used in each room.
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={downloadPdf}
+          disabled={!buildingId || loading}
+          title={!buildingId ? 'Select a building first' : 'Download PDF summary'}
+        >
+          <Download className="w-4 h-4 mr-2" />
+          Download PDF
+        </Button>
       </div>
 
       {error && <div className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}

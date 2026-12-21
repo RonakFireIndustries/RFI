@@ -19,6 +19,8 @@
     "date-fns": "^4.4.0",
     "framer-motion": "^12.40.0",
     "idb": "^8.0.3",
+    "jspdf": "^4.2.1",
+    "jspdf-autotable": "^5.0.9",
     "laravel-echo": "^2.4.0",
     "leaflet": "^1.9.4",
     "lucide-react": "^1.17.0",
