@@ -55,6 +55,7 @@ export const buildingDetailService = {
   getRoomProducts: async (buildingId) => unwrapList((await api.get(`/buildings/${buildingId}/room-products`)).data),
   createRoomProduct: async (buildingId, payload) => unwrapItem((await api.post(`/buildings/${buildingId}/room-products`, payload)).data),
   updateRoomProduct: async (buildingId, roomProductId, payload) => unwrapItem((await api.put(`/buildings/${buildingId}/room-products/${roomProductId}`, payload)).data),
+  verifyRoomProduct: async (buildingId, roomProductId, payload) => unwrapItem((await api.put(`/buildings/${buildingId}/room-products/${roomProductId}/verify`, payload)).data),
   removeRoomProduct: async (buildingId, roomProductId) => api.delete(`/buildings/${buildingId}/room-products/${roomProductId}`),
   getRoomComponentsSummary: async (buildingId) => unwrapItem((await api.get(`/buildings/${buildingId}/room-components-summary`)).data),
 };

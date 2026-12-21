@@ -473,6 +473,7 @@ Route::prefix('v1')->group(function () {
     Route::get('/buildings/{building}/room-products', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'roomProducts']);
     Route::post('/buildings/{building}/room-products', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'storeRoomProduct']);
     Route::put('/buildings/{building}/room-products/{roomProduct}', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'updateRoomProduct']);
+    Route::put('/buildings/{building}/room-products/{roomProduct}/verify', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'verifyRoomProduct']);
     Route::delete('/buildings/{building}/room-products/{roomProduct}', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'destroyRoomProduct']);
     Route::get('/buildings/{building}/room-components-summary', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'roomComponentsSummary']);
 

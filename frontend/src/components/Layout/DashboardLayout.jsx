@@ -780,12 +780,9 @@ export default function DashboardLayout() {
               <Route
                 path="room-components"
                 element={
-                  <PermissionGuard
-                    permission="buildings.view"
-                    fallback={<AccessDenied title="Room Components" permission="buildings.view" />}
-                  >
-                    <RoomComponents />
-                  </PermissionGuard>
+                  (isSuperAdminUser(user) || can(permissions, 'buildings.view') || (roles || []).some((r) => ['Fitter', 'Welder', 'Electrician', 'Helper'].includes(r)))
+                    ? <RoomComponents />
+                    : <AccessDenied title="Room Components" permission="buildings.view" />
                 }
               />
               <Route path="extinguishers" element={<FireExtinguishers />} />

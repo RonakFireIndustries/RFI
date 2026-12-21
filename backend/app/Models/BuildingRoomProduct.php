@@ -17,12 +17,19 @@ class BuildingRoomProduct extends Model
         'quantity',
         'unit_id',
         'notes',
+        'actual_quantity',
+        'verification_remark',
+        'verified_by',
+        'verified_at',
     ];
 
     protected $casts = [
         'quantity' => 'decimal:3',
+        'actual_quantity' => 'decimal:3',
         'product_id' => 'integer',
         'unit_id' => 'integer',
+        'verified_by' => 'integer',
+        'verified_at' => 'datetime',
     ];
 
     public function building(): BelongsTo
@@ -43,5 +50,10 @@ class BuildingRoomProduct extends Model
     public function unit(): BelongsTo
     {
         return $this->belongsTo(Unit::class);
+    }
+
+    public function verifier(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'verified_by');
     }
 }

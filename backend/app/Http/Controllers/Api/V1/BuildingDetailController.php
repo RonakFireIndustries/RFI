@@ -119,7 +119,7 @@ class BuildingDetailController extends Controller
 
     public function flats(Building $building): JsonResponse
     {
-        $this->authorize('buildings.view');
+        $this->authorizeRoomComponentView();
         $flats = $building->flats()->with(['wing', 'floor'])->get();
         return $this->success('Flats retrieved', ['flats' => $flats]);
     }
@@ -516,7 +516,7 @@ class BuildingDetailController extends Controller
 
     public function rooms(Building $building): JsonResponse
     {
-        $this->authorize('buildings.view');
+        $this->authorizeRoomComponentView();
 
         $rooms = $building->rooms()
             ->with(['flat.wing', 'flat.floor', 'floor', 'wing'])
@@ -585,10 +585,10 @@ class BuildingDetailController extends Controller
 
     public function roomProducts(Building $building): JsonResponse
     {
-        $this->authorize('buildings.view');
+        $this->authorizeRoomComponentView();
 
         $products = $building->roomProducts()
-            ->with(['room.flat.wing', 'room.flat.floor', 'room.floor', 'room.wing', 'product.unit', 'unit'])
+            ->with(['room.flat.wing', 'room.flat.floor', 'room.floor', 'room.wing', 'product.unit', 'unit', 'verifier'])
             ->latest()
             ->get();
 
@@ -678,9 +678,33 @@ class BuildingDetailController extends Controller
         return $this->success('Room product deleted');
     }
 
+    public function verifyRoomProduct(Request $request, Building $building, BuildingRoomProduct $roomProduct): JsonResponse
+    {
+        $user = $request->user();
+        $isWorker = $user && method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['Fitter', 'Welder', 'Electrician', 'Helper']);
+        $canUpdate = $user && method_exists($user, 'can') && $user->can('buildings.update');
+        abort_unless($isWorker || $canUpdate, 403, 'You are not allowed to verify room components.');
+        $this->ensureRoomProductOwned($building, $roomProduct);
+
+        $validated = $request->validate([
+            'actual_quantity' => ['nullable', 'numeric', 'min:0'],
+            'verification_remark' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $roomProduct->update([
+            'actual_quantity' => array_key_exists('actual_quantity', $validated) ? $validated['actual_quantity'] : null,
+            'verification_remark' => array_key_exists('verification_remark', $validated) ? $validated['verification_remark'] : null,
+            'verified_by' => $user?->id,
+            'verified_at' => now(),
+        ]);
+
+        $roomProduct->load(['room.flat.wing', 'room.flat.floor', 'room.floor', 'room.wing', 'product.unit', 'unit', 'verifier']);
+        return $this->success('Room component verified', ['room_product' => $roomProduct]);
+    }
+
     public function roomComponentsSummary(Building $building): JsonResponse
     {
-        $this->authorize('buildings.view');
+        $this->authorizeRoomComponentView();
 
         $rows = $building->roomProducts()
             ->with(['room.floor', 'room.wing', 'product', 'unit'])
@@ -739,6 +763,14 @@ class BuildingDetailController extends Controller
             'floor_totals' => $floorSummary,
             'building_totals' => array_values($buildingTotals),
         ]);
+    }
+
+    private function authorizeRoomComponentView(): void
+    {
+        $user = request()->user();
+        $canView = $user && method_exists($user, 'can') && $user->can('buildings.view');
+        $isWorker = $user && method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['Fitter', 'Welder', 'Electrician', 'Helper']);
+        abort_unless($canView || $isWorker, 403, 'You are not allowed to view room components.');
     }
 
     private function ensureRoomOwned(Building $building, BuildingRoom $room): void

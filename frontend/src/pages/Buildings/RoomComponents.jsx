@@ -11,6 +11,8 @@ import { buildingService } from '@/services/buildingService';
 import { buildingDetailService } from '@/services/buildingDetailService';
 import { productsService } from '@/services/productsService';
 import ProductSearchField from '@/components/Shared/ProductSearchField';
+import { useAuthStore } from '@/store/authStore';
+import { can, isSuperAdmin as isSuperAdminUser } from '@/utils/permissions';
 
 const emptyRoomForm = { flat_id: '', name: '', notes: '' };
 const emptyComponentForm = { room_id: '', product_id: '', quantity: '', unit_id: '', notes: '' };
@@ -22,6 +24,13 @@ const fmtQty = (value) => {
 };
 
 export default function RoomComponents() {
+  const { user, roles, permissions } = useAuthStore();
+  const isSuperAdmin = isSuperAdminUser(user);
+  const isSiteWorker = (roles || []).some((r) => ['Fitter', 'Welder', 'Electrician', 'Helper'].includes(r));
+  const canManageComponents = isSuperAdmin || can(permissions, 'buildings.update');
+  const canVerifyComponents = isSiteWorker || canManageComponents;
+  const showManageForms = canManageComponents;
+
   const [buildings, setBuildings] = useState([]);
   const [buildingId, setBuildingId] = useState('');
   const [flats, setFlats] = useState([]);
@@ -37,6 +46,8 @@ export default function RoomComponents() {
   const [componentForm, setComponentForm] = useState(emptyComponentForm);
   const [editingRoomId, setEditingRoomId] = useState(null);
   const [editingComponentId, setEditingComponentId] = useState(null);
+  const [verifyDrafts, setVerifyDrafts] = useState({});
+  const [savingVerifyId, setSavingVerifyId] = useState(null);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
@@ -224,6 +235,43 @@ export default function RoomComponents() {
       await loadBuildingData(buildingId);
     } catch (e) {
       setError(e?.response?.data?.message || 'Failed to delete component.');
+    }
+  };
+
+  const getVerifyDraft = (row) => ({
+    actual_quantity: verifyDrafts[row.id]?.actual_quantity ?? (row.actual_quantity ?? ''),
+    verification_remark: verifyDrafts[row.id]?.verification_remark ?? (row.verification_remark ?? ''),
+  });
+
+  const setVerifyDraft = (id, patch) => {
+    setVerifyDrafts((prev) => ({
+      ...prev,
+      [id]: { ...(prev[id] || {}), ...patch },
+    }));
+  };
+
+  const onSaveVerification = async (row) => {
+    if (!buildingId) return;
+    const draft = getVerifyDraft(row);
+    setSavingVerifyId(row.id);
+    setError('');
+    setMessage('');
+    try {
+      const updated = await buildingDetailService.verifyRoomProduct(buildingId, row.id, {
+        actual_quantity: draft.actual_quantity === '' ? null : Number(draft.actual_quantity),
+        verification_remark: draft.verification_remark || null,
+      });
+      setComponents((prev) => prev.map((c) => (c.id === row.id ? { ...c, ...(updated || {}), verifier: updated?.verifier ?? c.verifier } : c)));
+      setVerifyDrafts((prev) => {
+        const next = { ...prev };
+        delete next[row.id];
+        return next;
+      });
+      setMessage('Verification saved.');
+    } catch (e) {
+      setError(e?.response?.data?.message || 'Failed to save verification.');
+    } finally {
+      setSavingVerifyId(null);
     }
   };
 
@@ -516,180 +564,210 @@ export default function RoomComponents() {
         </Card>
       ) : (
         <>
-          <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base flex items-center gap-2"><Layers className="w-4 h-4" /> {editingRoomId ? 'Edit Room' : 'Add Room'}</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <form onSubmit={onRoomSubmit} className="space-y-4">
-                  <div>
-                    <Label htmlFor="flat_id">Flat / Unit *</Label>
-                    <select
-                      id="flat_id"
-                      className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                      value={roomForm.flat_id}
-                      onChange={(e) => setRoomForm((p) => ({ ...p, flat_id: e.target.value }))}
-                      required
-                    >
-                      <option value="">-- Select flat --</option>
-                      {flats.map((f) => (
-                        <option key={f.id} value={f.id}>{flatLabel(f)}</option>
-                      ))}
-                    </select>
-                    {flats.length === 0 && (
-                      <p className="text-xs text-amber-600 mt-1">No flats found for this building. Add flats in the building first.</p>
-                    )}
-                  </div>
-                  <div>
-                    <Label htmlFor="room_name">Room Name *</Label>
-                    <Input
-                      id="room_name"
-                      value={roomForm.name}
-                      onChange={(e) => setRoomForm((p) => ({ ...p, name: e.target.value }))}
-                      placeholder="e.g. Living Room, Bedroom, Kitchen"
-                      required
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="room_notes">Notes</Label>
-                    <Input
-                      id="room_notes"
-                      value={roomForm.notes}
-                      onChange={(e) => setRoomForm((p) => ({ ...p, notes: e.target.value }))}
-                      placeholder="Optional notes"
-                    />
-                  </div>
-                  <div className="flex gap-2">
-                    <Button type="submit" disabled={savingRoom || !roomForm.flat_id}>
-                      {savingRoom ? 'Saving...' : editingRoomId ? 'Update Room' : 'Add Room'}
-                    </Button>
-                    {editingRoomId && <Button type="button" variant="outline" onClick={resetRoomForm}>Cancel</Button>}
-                  </div>
-                </form>
-
-                <div className="mt-6">
-                  <h3 className="text-sm font-semibold mb-2">Rooms ({rooms.length})</h3>
-                  <div className="max-h-72 overflow-auto border rounded-md">
-                    <table className="w-full text-sm">
-                      <thead className="bg-muted/50 sticky top-0">
-                        <tr>
-                          <th className="text-left px-3 py-2 font-medium">Room</th>
-                          <th className="text-left px-3 py-2 font-medium">Flat</th>
-                          <th className="text-right px-3 py-2 font-medium">Actions</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {rooms.length === 0 ? (
-                          <tr><td colSpan={3} className="px-3 py-6 text-center text-muted-foreground">No rooms yet.</td></tr>
-                        ) : rooms.map((room) => (
-                          <tr key={room.id} className="border-t">
-                            <td className="px-3 py-2">{room.name}</td>
-                            <td className="px-3 py-2 text-muted-foreground">{flatLabel(room.flat)}</td>
-                            <td className="px-3 py-2 text-right">
-                              <div className="inline-flex gap-2">
-                                <button type="button" className="text-blue-600 hover:underline" onClick={() => onEditRoom(room)} title="Edit"><Pencil className="w-4 h-4" /></button>
-                                <button type="button" className="text-red-600 hover:underline" onClick={() => onDeleteRoom(room)} title="Delete"><Trash2 className="w-4 h-4" /></button>
-                              </div>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-base flex items-center gap-2"><Plus className="w-4 h-4" /> {editingComponentId ? 'Edit Component' : 'Add Component to Room'}</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <form onSubmit={onComponentSubmit} className="space-y-4">
-                  <div>
-                    <Label htmlFor="room_id">Room *</Label>
-                    <select
-                      id="room_id"
-                      className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                      value={componentForm.room_id}
-                      onChange={(e) => setComponentForm((p) => ({ ...p, room_id: e.target.value }))}
-                      required
-                    >
-                      <option value="">-- Select room --</option>
-                      {rooms.map((r) => (
-                        <option key={r.id} value={r.id}>{roomLabel(r)}</option>
-                      ))}
-                    </select>
-                    {rooms.length === 0 && <p className="text-xs text-amber-600 mt-1">Create a room first.</p>}
-                  </div>
-                  <div>
-                    <Label>Product / Component *</Label>
-                    <div className="mt-1">
-                      <ProductSearchField
-                        products={products}
-                        value={componentForm.product_id}
-                        onSelect={onProductSelect}
-                        placeholder="Search by name, SKU or dimension..."
-                      />
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
+          {showManageForms ? (
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base flex items-center gap-2"><Layers className="w-4 h-4" /> {editingRoomId ? 'Edit Room' : 'Add Room'}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <form onSubmit={onRoomSubmit} className="space-y-4">
                     <div>
-                      <Label htmlFor="quantity">Quantity *</Label>
+                      <Label htmlFor="flat_id">Flat / Unit *</Label>
+                      <select
+                        id="flat_id"
+                        className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        value={roomForm.flat_id}
+                        onChange={(e) => setRoomForm((p) => ({ ...p, flat_id: e.target.value }))}
+                        required
+                      >
+                        <option value="">-- Select flat --</option>
+                        {flats.map((f) => (
+                          <option key={f.id} value={f.id}>{flatLabel(f)}</option>
+                        ))}
+                      </select>
+                      {flats.length === 0 && (
+                        <p className="text-xs text-amber-600 mt-1">No flats found for this building. Add flats in the building first.</p>
+                      )}
+                    </div>
+                    <div>
+                      <Label htmlFor="room_name">Room Name *</Label>
                       <Input
-                        id="quantity"
-                        type="number"
-                        min="0"
-                        step="0.001"
-                        value={componentForm.quantity}
-                        onChange={(e) => setComponentForm((p) => ({ ...p, quantity: e.target.value }))}
-                        placeholder="0"
+                        id="room_name"
+                        value={roomForm.name}
+                        onChange={(e) => setRoomForm((p) => ({ ...p, name: e.target.value }))}
+                        placeholder="e.g. Living Room, Bedroom, Kitchen"
                         required
                       />
                     </div>
                     <div>
-                      <Label htmlFor="unit_id">Unit</Label>
-                      <select
-                        id="unit_id"
-                        className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                        value={componentForm.unit_id}
-                        onChange={(e) => setComponentForm((p) => ({ ...p, unit_id: e.target.value }))}
-                      >
-                        <option value="">-- Unit --</option>
-                        {units.map((u) => (
-                          <option key={u.id} value={u.id}>{u.name}{u.abbreviation ? ` (${u.abbreviation})` : ''}</option>
-                        ))}
-                      </select>
+                      <Label htmlFor="room_notes">Notes</Label>
+                      <Input
+                        id="room_notes"
+                        value={roomForm.notes}
+                        onChange={(e) => setRoomForm((p) => ({ ...p, notes: e.target.value }))}
+                        placeholder="Optional notes"
+                      />
+                    </div>
+                    <div className="flex gap-2">
+                      <Button type="submit" disabled={savingRoom || !roomForm.flat_id}>
+                        {savingRoom ? 'Saving...' : editingRoomId ? 'Update Room' : 'Add Room'}
+                      </Button>
+                      {editingRoomId && <Button type="button" variant="outline" onClick={resetRoomForm}>Cancel</Button>}
+                    </div>
+                  </form>
+
+                  <div className="mt-6">
+                    <h3 className="text-sm font-semibold mb-2">Rooms ({rooms.length})</h3>
+                    <div className="max-h-72 overflow-auto border rounded-md">
+                      <table className="w-full text-sm">
+                        <thead className="bg-muted/50 sticky top-0">
+                          <tr>
+                            <th className="text-left px-3 py-2 font-medium">Room</th>
+                            <th className="text-left px-3 py-2 font-medium">Flat</th>
+                            <th className="text-right px-3 py-2 font-medium">Actions</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {rooms.length === 0 ? (
+                            <tr><td colSpan={3} className="px-3 py-6 text-center text-muted-foreground">No rooms yet.</td></tr>
+                          ) : rooms.map((room) => (
+                            <tr key={room.id} className="border-t">
+                              <td className="px-3 py-2">{room.name}</td>
+                              <td className="px-3 py-2 text-muted-foreground">{flatLabel(room.flat)}</td>
+                              <td className="px-3 py-2 text-right">
+                                <div className="inline-flex gap-2">
+                                  <button type="button" className="text-blue-600 hover:underline" onClick={() => onEditRoom(room)} title="Edit"><Pencil className="w-4 h-4" /></button>
+                                  <button type="button" className="text-red-600 hover:underline" onClick={() => onDeleteRoom(room)} title="Delete"><Trash2 className="w-4 h-4" /></button>
+                                </div>
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
                     </div>
                   </div>
-                  <div>
-                    <Label htmlFor="comp_notes">Notes</Label>
-                    <Input
-                      id="comp_notes"
-                      value={componentForm.notes}
-                      onChange={(e) => setComponentForm((p) => ({ ...p, notes: e.target.value }))}
-                      placeholder="Optional notes"
-                    />
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    Same room + same product + same unit will be merged automatically (quantity summed).
-                  </p>
-                  <div className="flex gap-2">
-                    <Button type="submit" disabled={savingComponent || !componentForm.room_id || !componentForm.product_id}>
-                      {savingComponent ? 'Saving...' : editingComponentId ? 'Update Component' : 'Add Component'}
-                    </Button>
-                    {editingComponentId && <Button type="button" variant="outline" onClick={resetComponentForm}>Cancel</Button>}
-                  </div>
-                </form>
-                {selectedRoom && (
-                  <p className="text-xs text-muted-foreground mt-4">
-                    Selected room: <span className="font-medium text-foreground">{roomLabel(selectedRoom)}</span>
-                  </p>
-                )}
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle className="text-base flex items-center gap-2"><Plus className="w-4 h-4" /> {editingComponentId ? 'Edit Component' : 'Add Component to Room'}</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <form onSubmit={onComponentSubmit} className="space-y-4">
+                    <div>
+                      <Label htmlFor="room_id">Room *</Label>
+                      <select
+                        id="room_id"
+                        className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                        value={componentForm.room_id}
+                        onChange={(e) => setComponentForm((p) => ({ ...p, room_id: e.target.value }))}
+                        required
+                      >
+                        <option value="">-- Select room --</option>
+                        {rooms.map((r) => (
+                          <option key={r.id} value={r.id}>{roomLabel(r)}</option>
+                        ))}
+                      </select>
+                      {rooms.length === 0 && <p className="text-xs text-amber-600 mt-1">Create a room first.</p>}
+                    </div>
+                    <div>
+                      <Label>Product / Component *</Label>
+                      <div className="mt-1">
+                        <ProductSearchField
+                          products={products}
+                          value={componentForm.product_id}
+                          onSelect={onProductSelect}
+                          placeholder="Search by name, SKU or dimension..."
+                        />
+                      </div>
+                    </div>
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <Label htmlFor="quantity">Quantity *</Label>
+                        <Input
+                          id="quantity"
+                          type="number"
+                          min="0"
+                          step="0.001"
+                          value={componentForm.quantity}
+                          onChange={(e) => setComponentForm((p) => ({ ...p, quantity: e.target.value }))}
+                          placeholder="0"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <Label htmlFor="unit_id">Unit</Label>
+                        <select
+                          id="unit_id"
+                          className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                          value={componentForm.unit_id}
+                          onChange={(e) => setComponentForm((p) => ({ ...p, unit_id: e.target.value }))}
+                        >
+                          <option value="">-- Unit --</option>
+                          {units.map((u) => (
+                            <option key={u.id} value={u.id}>{u.name}{u.abbreviation ? ` (${u.abbreviation})` : ''}</option>
+                          ))}
+                        </select>
+                      </div>
+                    </div>
+                    <div>
+                      <Label htmlFor="comp_notes">Notes</Label>
+                      <Input
+                        id="comp_notes"
+                        value={componentForm.notes}
+                        onChange={(e) => setComponentForm((p) => ({ ...p, notes: e.target.value }))}
+                        placeholder="Optional notes"
+                      />
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      Same room + same product + same unit will be merged automatically (quantity summed).
+                    </p>
+                    <div className="flex gap-2">
+                      <Button type="submit" disabled={savingComponent || !componentForm.room_id || !componentForm.product_id}>
+                        {savingComponent ? 'Saving...' : editingComponentId ? 'Update Component' : 'Add Component'}
+                      </Button>
+                      {editingComponentId && <Button type="button" variant="outline" onClick={resetComponentForm}>Cancel</Button>}
+                    </div>
+                  </form>
+                  {selectedRoom && (
+                    <p className="text-xs text-muted-foreground mt-4">
+                      Selected room: <span className="font-medium text-foreground">{roomLabel(selectedRoom)}</span>
+                    </p>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          ) : (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base flex items-center gap-2"><Layers className="w-4 h-4" /> Rooms ({rooms.length})</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <div className="max-h-72 overflow-auto border rounded-md">
+                  <table className="w-full text-sm">
+                    <thead className="bg-muted/50 sticky top-0">
+                      <tr>
+                        <th className="text-left px-3 py-2 font-medium">Room</th>
+                        <th className="text-left px-3 py-2 font-medium">Flat</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {rooms.length === 0 ? (
+                        <tr><td colSpan={2} className="px-3 py-6 text-center text-muted-foreground">No rooms yet.</td></tr>
+                      ) : rooms.map((room) => (
+                        <tr key={room.id} className="border-t">
+                          <td className="px-3 py-2">{room.name}</td>
+                          <td className="px-3 py-2 text-muted-foreground">{flatLabel(room.flat)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               </CardContent>
             </Card>
-          </div>
+          )}
 
           <Card>
             <CardHeader>
@@ -703,37 +781,94 @@ export default function RoomComponents() {
                       <th className="text-left px-3 py-2 font-medium">Room</th>
                       <th className="text-left px-3 py-2 font-medium">Flat / Floor</th>
                       <th className="text-left px-3 py-2 font-medium">Product</th>
-                      <th className="text-right px-3 py-2 font-medium">Quantity</th>
+                      <th className="text-right px-3 py-2 font-medium">Designer Qty</th>
                       <th className="text-left px-3 py-2 font-medium">Unit</th>
                       <th className="text-left px-3 py-2 font-medium">Notes</th>
+                      <th className="text-left px-3 py-2 font-medium min-w-[120px]">Actual Qty</th>
+                      <th className="text-left px-3 py-2 font-medium min-w-[180px]">Remark</th>
+                      <th className="text-left px-3 py-2 font-medium">Verified By</th>
+                      <th className="text-left px-3 py-2 font-medium">Verified At</th>
                       <th className="text-right px-3 py-2 font-medium">Actions</th>
                     </tr>
                   </thead>
                   <tbody>
                     {components.length === 0 ? (
-                      <tr><td colSpan={7} className="px-3 py-8 text-center text-muted-foreground">No components added yet.</td></tr>
-                    ) : components.map((row) => (
-                      <tr key={row.id} className="border-t align-top">
-                        <td className="px-3 py-2 font-medium">{row.room?.name || '-'}</td>
-                        <td className="px-3 py-2 text-muted-foreground">{flatLabel(row.room?.flat)}</td>
-                        <td className="px-3 py-2">
-                          {row.product?.name || '-'}
-                          {row.product?.sku ? <span className="text-muted-foreground text-xs"> ({row.product.sku})</span> : null}
-                        </td>
-                        <td className="px-3 py-2 text-right tabular-nums">{fmtQty(row.quantity)}</td>
-                        <td className="px-3 py-2">{row.unit?.name || row.product?.unit?.name || '-'}</td>
-                        <td className="px-3 py-2 text-muted-foreground">{row.notes || '-'}</td>
-                        <td className="px-3 py-2 text-right">
-                          <div className="inline-flex gap-2">
-                            <button type="button" className="text-blue-600 hover:underline" onClick={() => onEditComponent(row)} title="Edit"><Pencil className="w-4 h-4" /></button>
-                            <button type="button" className="text-red-600 hover:underline" onClick={() => onDeleteComponent(row)} title="Delete"><Trash2 className="w-4 h-4" /></button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
+                      <tr><td colSpan={11} className="px-3 py-8 text-center text-muted-foreground">No components added yet.</td></tr>
+                    ) : components.map((row) => {
+                      const draft = getVerifyDraft(row);
+                      const verifiedName = row.verifier?.name || row.verifier_name || (row.verified_by ? `User #${row.verified_by}` : '-');
+                      const verifiedAt = row.verified_at ? new Date(row.verified_at).toLocaleString() : '-';
+                      return (
+                        <tr key={row.id} className="border-t align-top">
+                          <td className="px-3 py-2 font-medium">{row.room?.name || '-'}</td>
+                          <td className="px-3 py-2 text-muted-foreground">{flatLabel(row.room?.flat)}</td>
+                          <td className="px-3 py-2">
+                            {row.product?.name || '-'}
+                            {row.product?.sku ? <span className="text-muted-foreground text-xs"> ({row.product.sku})</span> : null}
+                          </td>
+                          <td className="px-3 py-2 text-right tabular-nums">{fmtQty(row.quantity)}</td>
+                          <td className="px-3 py-2">{row.unit?.name || row.product?.unit?.name || '-'}</td>
+                          <td className="px-3 py-2 text-muted-foreground">{row.notes || '-'}</td>
+                          <td className="px-3 py-2">
+                            {canVerifyComponents ? (
+                              <Input
+                                type="number"
+                                min="0"
+                                step="0.001"
+                                value={draft.actual_quantity}
+                                onChange={(e) => setVerifyDraft(row.id, { ...getVerifyDraft(row), actual_quantity: e.target.value })}
+                                placeholder="Actual qty"
+                                className="h-8"
+                              />
+                            ) : (
+                              <span className="tabular-nums">{row.actual_quantity == null ? '-' : fmtQty(row.actual_quantity)}</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2">
+                            {canVerifyComponents ? (
+                              <Input
+                                value={draft.verification_remark}
+                                onChange={(e) => setVerifyDraft(row.id, { ...getVerifyDraft(row), verification_remark: e.target.value })}
+                                placeholder="Remark"
+                                className="h-8"
+                              />
+                            ) : (
+                              <span className="text-muted-foreground">{row.verification_remark || '-'}</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-2 text-muted-foreground whitespace-nowrap">{row.verified_at ? verifiedName : '-'}</td>
+                          <td className="px-3 py-2 text-muted-foreground whitespace-nowrap">{verifiedAt}</td>
+                          <td className="px-3 py-2 text-right">
+                            <div className="inline-flex gap-2 items-center">
+                              {canVerifyComponents && (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-8"
+                                  disabled={savingVerifyId === row.id}
+                                  onClick={() => onSaveVerification(row)}
+                                >
+                                  {savingVerifyId === row.id ? 'Saving...' : 'Save'}
+                                </Button>
+                              )}
+                              {canManageComponents && (
+                                <>
+                                  <button type="button" className="text-blue-600 hover:underline" onClick={() => onEditComponent(row)} title="Edit"><Pencil className="w-4 h-4" /></button>
+                                  <button type="button" className="text-red-600 hover:underline" onClick={() => onDeleteComponent(row)} title="Delete"><Trash2 className="w-4 h-4" /></button>
+                                </>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
+              {canVerifyComponents && !canManageComponents && (
+                <p className="text-xs text-muted-foreground mt-3">Enter actual quantity / remark and click <span className="font-medium">Save</span>. Verified by and time are recorded automatically.</p>
+              )}
             </CardContent>
           </Card>
 

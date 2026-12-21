@@ -231,6 +231,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'attendance.checkin', 'attendance.checkout',
             'attendance.view', 'attendance.create',
             'daily-report.create', 'daily-report.view', 'daily-report.submit',
+            'building.view',
         ];
         foreach (['Fitter', 'Welder', 'Electrician', 'Helper'] as $workerRole) {
             $role = Role::firstWhere('name', $workerRole);
