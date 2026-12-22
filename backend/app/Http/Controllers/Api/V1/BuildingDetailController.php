@@ -682,7 +682,9 @@ class BuildingDetailController extends Controller
     {
         $user = $request->user();
         $isWorker = $user && method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['Fitter', 'Welder', 'Electrician', 'Helper']);
-        $canUpdate = $user && method_exists($user, 'can') && $user->can('buildings.update');
+        $canUpdate = $this->canPermission($user, 'buildings.update')
+            || $this->canPermission($user, 'room-components.verify')
+            || $this->canPermission($user, 'room-components.update');
         abort_unless($isWorker || $canUpdate, 403, 'You are not allowed to verify room components.');
         $this->ensureRoomProductOwned($building, $roomProduct);
 
@@ -765,10 +767,20 @@ class BuildingDetailController extends Controller
         ]);
     }
 
+    private function canPermission($user, string $permission): bool
+    {
+        if (!$user || !method_exists($user, 'can')) return false;
+        try {
+            return (bool) $user->can($permission);
+        } catch (\Throwable $e) {
+            return false;
+        }
+    }
+
     private function authorizeRoomComponentView(): void
     {
         $user = request()->user();
-        $canView = $user && method_exists($user, 'can') && $user->can('buildings.view');
+        $canView = $this->canPermission($user, 'buildings.view') || $this->canPermission($user, 'room-components.view');
         $isWorker = $user && method_exists($user, 'hasAnyRole') && $user->hasAnyRole(['Fitter', 'Welder', 'Electrician', 'Helper']);
         abort_unless($canView || $isWorker, 403, 'You are not allowed to view room components.');
     }

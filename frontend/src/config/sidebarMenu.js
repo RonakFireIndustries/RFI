@@ -105,7 +105,7 @@ export const menuCategories = [
     items: [
       { name: 'Sales Dashboard', path: '/dashboard/sales-dashboard', icon: BarChart3, permissions: ['buildings.view'] },
       { name: 'Buildings', path: '/dashboard/buildings', icon: Building2, permissions: ['buildings.view'] },
-      { name: 'Room Components', path: '/dashboard/room-components', icon: Package, permissions: ['buildings.view'] },
+      { name: 'Room Components', path: '/dashboard/room-components', icon: Package, permissions: ['buildings.view', 'room-components.view'] },
       { name: 'Fire Extinguishers', path: '/dashboard/extinguishers', icon: Flame, permissions: ['extinguishers.view'] },
       { name: 'Quotations / BOQ', path: '/dashboard/quotations', icon: FileText, permissions: ['quotations.view'] },
       { name: 'Buildings Map', path: '/dashboard/buildings-map', icon: MapPin, permissions: ['buildings.view'] },

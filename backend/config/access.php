@@ -42,6 +42,7 @@ return [
         'download' => 'Download',
         'checkin' => 'Check-in',
         'checkout' => 'Check-out',
+        'verify' => 'Verify',
         // Dashboard-type actions. Combined with the 'dashboard' module these
         // yield dashboard.<type> permissions used to gate each role dashboard.
         'admin'      => 'Admin Dashboard',
@@ -301,6 +302,10 @@ return [
             'buildings' => [
                 'label' => 'Buildings',
                 'actions' => ['view', 'create', 'update', 'delete'],
+            ],
+            'room-components' => [
+                'label' => 'Room Components',
+                'actions' => ['view', 'create', 'update', 'delete', 'verify'],
             ],
             'extinguishers' => [
                 'label' => 'Fire Extinguishers',

@@ -62,6 +62,7 @@ class RolesAndPermissionsSeeder extends Seeder
             'inventory.transfers.view', 'inventory.transfers.create', 'inventory.transfers.approve',
             'inventory.dashboard.view',
             'building.view', 'building.create', 'building.edit', 'building.delete',
+            'room-components.view', 'room-components.create', 'room-components.update', 'room-components.delete', 'room-components.verify',
             'view reports', 'create reports', 'update reports', 'delete reports', 'export reports', 'schedule reports',
             'salary-structure.view',
         ];
@@ -232,6 +233,8 @@ class RolesAndPermissionsSeeder extends Seeder
             'attendance.view', 'attendance.create',
             'daily-report.create', 'daily-report.view', 'daily-report.submit',
             'building.view',
+            'room-components.view',
+            'room-components.verify',
         ];
         foreach (['Fitter', 'Welder', 'Electrician', 'Helper'] as $workerRole) {
             $role = Role::firstWhere('name', $workerRole);

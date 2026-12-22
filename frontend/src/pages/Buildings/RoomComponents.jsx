@@ -27,8 +27,8 @@ export default function RoomComponents() {
   const { user, roles, permissions } = useAuthStore();
   const isSuperAdmin = isSuperAdminUser(user);
   const isSiteWorker = (roles || []).some((r) => ['Fitter', 'Welder', 'Electrician', 'Helper'].includes(r));
-  const canManageComponents = isSuperAdmin || can(permissions, 'buildings.update');
-  const canVerifyComponents = isSiteWorker || canManageComponents;
+  const canManageComponents = isSuperAdmin || can(permissions, 'buildings.update') || can(permissions, 'room-components.update') || can(permissions, 'room-components.create');
+  const canVerifyComponents = isSiteWorker || canManageComponents || can(permissions, 'room-components.verify');
   const showManageForms = canManageComponents;
 
   const [buildings, setBuildings] = useState([]);

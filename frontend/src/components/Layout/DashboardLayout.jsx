@@ -780,7 +780,7 @@ export default function DashboardLayout() {
               <Route
                 path="room-components"
                 element={
-                  (isSuperAdminUser(user) || can(permissions, 'buildings.view') || (roles || []).some((r) => ['Fitter', 'Welder', 'Electrician', 'Helper'].includes(r)))
+                  (isSuperAdminUser(user) || can(permissions, 'buildings.view') || can(permissions, 'room-components.view') || (roles || []).some((r) => ['Fitter', 'Welder', 'Electrician', 'Helper'].includes(r)))
                     ? <RoomComponents />
                     : <AccessDenied title="Room Components" permission="buildings.view" />
                 }
