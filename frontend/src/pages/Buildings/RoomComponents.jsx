@@ -63,6 +63,27 @@ export default function RoomComponents() {
   const [selectedFlatIds, setSelectedFlatIds] = useState([]);
   const [roomTemplate, setRoomTemplate] = useState(defaultTemplateState);
   const [flatPattern, setFlatPattern] = useState('');
+  const [copySourceFlatId, setCopySourceFlatId] = useState('');
+  const [copyTargetFlatIds, setCopyTargetFlatIds] = useState([]);
+  const [copyIncludeComponents, setCopyIncludeComponents] = useState(true);
+  const [copyingRooms, setCopyingRooms] = useState(false);
+  const [componentTargetRoomIds, setComponentTargetRoomIds] = useState([]);
+  const [bulkComponentMode, setBulkComponentMode] = useState(false);
+  const [filters, setFilters] = useState({ floor: '', flat: '', room: '', product: '', onlyIncomplete: false, onlyMissingComponents: false });
+  const [editingQtyId, setEditingQtyId] = useState(null);
+  const [editingQtyValue, setEditingQtyValue] = useState('');
+  const [exportScope, setExportScope] = useState('all'); // all | selectedFloor | selectedFlat
+  const [exportScopeId, setExportScopeId] = useState('');
+  const [viewMode, setViewMode] = useState('table'); // table | room
+  const [focusedRoomId, setFocusedRoomId] = useState('');
+  const [collapsedGroups, setCollapsedGroups] = useState({});
+  const [presets, setPresets] = useState(() => {
+    try { return JSON.parse(localStorage.getItem('roomComponents.presets') || '[]'); } catch { return []; }
+  });
+  const [selectedPresetId, setSelectedPresetId] = useState('');
+  const [newPresetName, setNewPresetName] = useState('');
+  const [lastBulkAction, setLastBulkAction] = useState(null); // {type, ids, mergedCount}
+  const [undoing, setUndoing] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
@@ -211,7 +232,9 @@ export default function RoomComponents() {
       });
       const created = res?.created_count ?? 0;
       const skipped = res?.skipped_count ?? 0;
-      setMessage(`Rooms created: ${created}. Skipped duplicates: ${skipped}.`);
+      const createdIds = Array.isArray(res?.created_ids) ? res.created_ids : [];
+      setLastBulkAction(createdIds.length ? { type: 'rooms', ids: createdIds, mergedCount: 0 } : null);
+      setMessage(`Rooms created: ${created}. Skipped duplicates: ${skipped}.${createdIds.length ? ' You can undo this bulk create.' : ''}`);
       resetTemplate();
       await loadBuildingData(buildingId);
     } catch (e2) {
@@ -260,11 +283,44 @@ export default function RoomComponents() {
   };
 
   const onProductSelect = (product) => {
+    const lastUnit = localStorage.getItem('roomComponents.lastUnitId') || '';
     setComponentForm((prev) => ({
       ...prev,
       product_id: product?.id ? String(product.id) : '',
-      unit_id: prev.unit_id || (product?.unit_id ? String(product.unit_id) : ''),
+      unit_id: prev.unit_id || (product?.unit_id ? String(product.unit_id) : '') || lastUnit,
     }));
+    if (product?.id) localStorage.setItem('roomComponents.lastProductId', String(product.id));
+  };
+
+  const toggleCopyTargetFlat = (flatId) => {
+    setCopyTargetFlatIds((prev) => prev.includes(flatId) ? prev.filter((id) => id !== flatId) : [...prev, flatId]);
+  };
+
+  const onCopyRooms = async () => {
+    if (!buildingId || !copySourceFlatId || copyTargetFlatIds.length === 0) {
+      setError('Select source flat and at least one target flat.');
+      return;
+    }
+    const source = flats.find((f) => String(f.id) === String(copySourceFlatId));
+    const targets = copyTargetFlatIds.filter((id) => String(id) !== String(copySourceFlatId));
+    if (targets.length === 0) { setError('Select at least one target flat different from source.'); return; }
+    const ok = window.confirm(`Copy rooms${copyIncludeComponents ? ' + components' : ''} from "${flatLabel(source)}" to ${targets.length} flat(s)? Duplicates will be skipped/merged.`);
+    if (!ok) return;
+    setCopyingRooms(true); setError(''); setMessage('');
+    try {
+      const res = await buildingDetailService.copyRoomsToFlats(buildingId, {
+        source_flat_id: Number(copySourceFlatId),
+        target_flat_ids: targets.map(Number),
+        include_components: copyIncludeComponents,
+      });
+      setMessage(res?.message || 'Copy completed.');
+      setCopyTargetFlatIds([]);
+      await loadBuildingData(buildingId);
+    } catch (e) {
+      setError(e?.response?.data?.message || 'Failed to copy rooms.');
+    } finally {
+      setCopyingRooms(false);
+    }
   };
 
   const onComponentSubmit = async (e) => {
@@ -274,21 +330,30 @@ export default function RoomComponents() {
     setError('');
     setMessage('');
     try {
-      const payload = {
-        room_id: Number(componentForm.room_id),
+      const payloadBase = {
         product_id: Number(componentForm.product_id),
         quantity: Number(componentForm.quantity || 0),
         unit_id: componentForm.unit_id ? Number(componentForm.unit_id) : null,
         notes: componentForm.notes || null,
       };
+      if (componentForm.unit_id) localStorage.setItem('roomComponents.lastUnitId', String(componentForm.unit_id));
+
       if (editingComponentId) {
-        await buildingDetailService.updateRoomProduct(buildingId, editingComponentId, payload);
+        await buildingDetailService.updateRoomProduct(buildingId, editingComponentId, { ...payloadBase, room_id: Number(componentForm.room_id) });
         setMessage('Component updated.');
+      } else if (bulkComponentMode) {
+        const ids = componentTargetRoomIds.map(Number).filter(Boolean);
+        if (ids.length === 0) { setError('Select at least one target room.'); return; }
+        const res = await buildingDetailService.createRoomProductsBulk(buildingId, { room_ids: ids, ...payloadBase });
+        const createdIds = Array.isArray(res?.created_ids) ? res.created_ids : [];
+        setLastBulkAction(createdIds.length ? { type: 'components', ids: createdIds, mergedCount: Number(res?.merged_count || 0) } : null);
+        setMessage((res?.message || 'Components added to selected rooms.') + (createdIds.length ? ' Undo available for newly created rows.' : ''));
       } else {
-        await buildingDetailService.createRoomProduct(buildingId, payload);
+        await buildingDetailService.createRoomProduct(buildingId, { ...payloadBase, room_id: Number(componentForm.room_id) });
         setMessage('Component saved. If the same room + product + unit existed, quantity was merged.');
       }
       resetComponentForm();
+      setComponentTargetRoomIds([]);
       await loadBuildingData(buildingId);
     } catch (e2) {
       setError(e2?.response?.data?.message || 'Failed to save component.');
@@ -299,6 +364,7 @@ export default function RoomComponents() {
 
   const onEditComponent = (row) => {
     setEditingComponentId(row.id);
+    setBulkComponentMode(false);
     setComponentForm({
       room_id: row.room_id || '',
       product_id: row.product_id || '',
@@ -306,6 +372,107 @@ export default function RoomComponents() {
       unit_id: row.unit_id || '',
       notes: row.notes || '',
     });
+  };
+
+  const onInlineQtySave = async (row) => {
+    if (!buildingId) return;
+    setError(''); setMessage('');
+    try {
+      const updated = await buildingDetailService.updateRoomProduct(buildingId, row.id, {
+        quantity: Number(editingQtyValue || 0),
+      });
+      setComponents((prev) => prev.map((c) => (c.id === row.id ? { ...c, ...(updated || {}), quantity: updated?.quantity ?? editingQtyValue } : c)));
+      setEditingQtyId(null);
+      setEditingQtyValue('');
+      setMessage('Quantity updated.');
+    } catch (e) {
+      setError(e?.response?.data?.message || 'Failed to update quantity.');
+    }
+  };
+
+  const persistPresets = (next) => {
+    setPresets(next);
+    try { localStorage.setItem('roomComponents.presets', JSON.stringify(next)); } catch {}
+  };
+
+  const savePresetFromFocusedRoom = () => {
+    const name = newPresetName.trim();
+    if (!name) { setError('Enter a preset name.'); return; }
+    const roomId = Number(focusedRoomId || componentForm.room_id);
+    if (!roomId) { setError('Select a room (or focus a room) to save its components as a preset.'); return; }
+    const items = components.filter((c) => Number(c.room_id) === roomId).map((c) => ({
+      product_id: c.product_id,
+      product_name: c.product?.name || '',
+      quantity: c.quantity,
+      unit_id: c.unit_id ?? null,
+      unit_name: c.unit?.name || c.product?.unit?.name || '',
+      notes: c.notes || '',
+    }));
+    if (items.length === 0) { setError('Selected room has no components to save.'); return; }
+    const preset = { id: Date.now().toString(), name, items };
+    const next = [...presets.filter((p) => p.name.toLowerCase() !== name.toLowerCase()), preset];
+    persistPresets(next);
+    setSelectedPresetId(preset.id);
+    setNewPresetName('');
+    setMessage(`Preset "${name}" saved (${items.length} items).`);
+  };
+
+  const applyPreset = async () => {
+    if (!buildingId) return;
+    const preset = presets.find((p) => p.id === selectedPresetId);
+    if (!preset) { setError('Select a preset.'); return; }
+    const roomIds = bulkComponentMode ? componentTargetRoomIds : (focusedRoomId ? [Number(focusedRoomId)] : (componentForm.room_id ? [Number(componentForm.room_id)] : []));
+    if (roomIds.length === 0) { setError('Select a target room (or enable multiple rooms).'); return; }
+    setError(''); setMessage('');
+    try {
+      let created = 0; let merged = 0; const createdIds = [];
+      for (const item of preset.items) {
+        const res = await buildingDetailService.createRoomProductsBulk(buildingId, {
+          room_ids: roomIds.map(Number),
+          product_id: Number(item.product_id),
+          quantity: Number(item.quantity || 0),
+          unit_id: item.unit_id ?? null,
+          notes: item.notes || null,
+        });
+        created += Number(res?.created_count || 0);
+        merged += Number(res?.merged_count || 0);
+        if (Array.isArray(res?.created_ids)) createdIds.push(...res.created_ids);
+      }
+      setLastBulkAction(createdIds.length ? { type: 'components', ids: createdIds, mergedCount: merged } : null);
+      setMessage(`Preset "${preset.name}" applied. Components created: ${created}, merged: ${merged}.`);
+      await loadBuildingData(buildingId);
+    } catch (e) {
+      setError(e?.response?.data?.message || 'Failed to apply preset.');
+    }
+  };
+
+  const deletePreset = () => {
+    const preset = presets.find((p) => p.id === selectedPresetId);
+    if (!preset) return;
+    persistPresets(presets.filter((p) => p.id !== preset.id));
+    setSelectedPresetId('');
+    setMessage(`Preset "${preset.name}" deleted.`);
+  };
+
+  const undoLastBulkAction = async () => {
+    if (!buildingId || !lastBulkAction || !Array.isArray(lastBulkAction.ids) || lastBulkAction.ids.length === 0) return;
+    const ok = window.confirm(`Undo last ${lastBulkAction.type} bulk action? This will delete ${lastBulkAction.ids.length} created record(s). Merged updates cannot be rolled back.`);
+    if (!ok) return;
+    setUndoing(true); setError(''); setMessage('');
+    try {
+      if (lastBulkAction.type === 'rooms') {
+        for (const id of lastBulkAction.ids) await buildingDetailService.removeRoom(buildingId, id);
+      } else if (lastBulkAction.type === 'components') {
+        for (const id of lastBulkAction.ids) await buildingDetailService.removeRoomProduct(buildingId, id);
+      }
+      setLastBulkAction(null);
+      setMessage('Last bulk action undone (created records removed).');
+      await loadBuildingData(buildingId);
+    } catch (e) {
+      setError(e?.response?.data?.message || 'Failed to undo last bulk action.');
+    } finally {
+      setUndoing(false);
+    }
   };
 
   const onDeleteComponent = async (row) => {
@@ -362,9 +529,65 @@ export default function RoomComponents() {
 
   const selectedRoom = rooms.find((r) => String(r.id) === String(componentForm.room_id));
 
+  const stats = useMemo(() => {
+    const flatIdsWithRooms = new Set(rooms.map((r) => r.flat_id).filter(Boolean));
+    const roomIdsWithComponents = new Set(components.map((c) => c.room_id).filter(Boolean));
+    const incomplete = components.filter((c) => c.quantity === null || c.quantity === '' || Number(c.quantity) <= 0).length;
+    return {
+      flatsCovered: flatIdsWithRooms.size,
+      roomsCount: rooms.length,
+      componentsCount: components.length,
+      roomsWithoutComponents: rooms.filter((r) => !roomIdsWithComponents.has(r.id)).length,
+      incompleteQty: incomplete,
+    };
+  }, [rooms, components]);
+
+  const filteredComponents = useMemo(() => {
+    return components.filter((row) => {
+      const flat = row.room?.flat;
+      const floorId = flat?.floor_id ?? row.room?.floor_id;
+      if (filters.floor && String(floorId) !== String(filters.floor)) return false;
+      if (filters.flat && String(flat?.id) !== String(filters.flat)) return false;
+      if (filters.room && String(row.room_id) !== String(filters.room)) return false;
+      if (filters.product) {
+        const q = filters.product.toLowerCase();
+        const hay = `${row.product?.name || ''} ${row.product?.sku || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      if (filters.onlyIncomplete && !(row.quantity === null || row.quantity === '' || Number(row.quantity) <= 0)) return false;
+      return true;
+    });
+  }, [components, filters]);
+
+  const roomsWithoutComponentsList = useMemo(() => {
+    const roomIdsWithComponents = new Set(components.map((c) => c.room_id).filter(Boolean));
+    return rooms.filter((r) => !roomIdsWithComponents.has(r.id));
+  }, [rooms, components]);
+
+  const visibleComponents = useMemo(() => {
+    if (viewMode === 'room' && focusedRoomId) return filteredComponents.filter((r) => String(r.room_id) === String(focusedRoomId));
+    return filteredComponents;
+  }, [filteredComponents, viewMode, focusedRoomId]);
+
+  const groupedComponents = useMemo(() => {
+    const map = new Map();
+    visibleComponents.forEach((row) => {
+      const flat = row.room?.flat;
+      const floorLabel = flat?.floor?.name || (row.room?.floor?.name ? row.room.floor.name : 'Unassigned Floor');
+      const wing = flat?.wing?.name ? `${flat.wing.name} / ` : '';
+      const flatLabelText = `${wing}${floorLabel} / ${flat?.name || flat?.flat_number || `Flat #${flat?.id ?? '-'}`}`;
+      const key = String(flat?.id ?? `room-${row.room_id}`);
+      if (!map.has(key)) map.set(key, { key, label: flatLabelText, rows: [] });
+      map.get(key).rows.push(row);
+    });
+    return Array.from(map.values());
+  }, [visibleComponents]);
+
   const downloadPdf = () => {
     if (!selectedBuilding) return;
 
+    const pdfRooms = (filters.floor || filters.flat || filters.room) ? rooms.filter((r) => (!filters.floor || String(r.flat?.floor_id) === String(filters.floor)) && (!filters.flat || String(r.flat_id) === String(filters.flat)) && (!filters.room || String(r.id) === String(filters.room))) : rooms;
+    const pdfComponents = (filters.floor || filters.flat || filters.room || filters.product || filters.onlyIncomplete) ? filteredComponents : components;
     const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     const pageWidth = doc.internal.pageSize.getWidth();
     const margin = 14;
@@ -423,6 +646,7 @@ export default function RoomComponents() {
 
     // Page 1: Building info + overall summary + rooms list
     addTitle('Room Components Report', 16);
+    if (filters.floor || filters.flat || filters.room || filters.product || filters.onlyIncomplete) addSub('Note: PDF is filtered by current page filters.');
     addSub(`Building: ${selectedBuilding.name || '-'}${selectedBuilding.society_name ? ` (${selectedBuilding.society_name})` : ''}`);
     const addr = [selectedBuilding.address || selectedBuilding.area, selectedBuilding.city, selectedBuilding.state].filter(Boolean).join(', ');
     if (addr) addSub(`Address: ${addr}`);
@@ -440,12 +664,12 @@ export default function RoomComponents() {
     }
 
     addTitle('Rooms List', 12);
-    if (rooms.length === 0) {
+    if (pdfRooms.length === 0) {
       addSub('No rooms found.');
     } else {
       addTable(
         ['Room', 'Flat / Floor', 'Notes'],
-        rooms.map((room) => [room.name || '-', flatLabelLocal(room.flat), room.notes || '-'])
+        pdfRooms.map((room) => [room.name || '-', flatLabelLocal(room.flat), room.notes || '-'])
       );
     }
 
@@ -467,7 +691,7 @@ export default function RoomComponents() {
     });
 
     // Build flat groups from components
-    components.forEach((row) => {
+    pdfComponents.forEach((row) => {
       const floorId = row.room?.floor_id ?? row.room?.flat?.floor_id ?? 'none';
       const floorName = row.room?.floor?.name || row.room?.flat?.floor?.name || 'Unassigned Floor';
       const wingName = row.room?.wing?.name || row.room?.flat?.wing?.name;
@@ -619,6 +843,9 @@ export default function RoomComponents() {
                 resetRoomForm();
                 resetComponentForm();
                 resetTemplate();
+                setLastBulkAction(null);
+                setFocusedRoomId('');
+                setCollapsedGroups({});
               }}
             >
               <option value="">-- Select a building --</option>
@@ -743,7 +970,7 @@ export default function RoomComponents() {
                               </label>
                             ))}
                           </div>
-                          <p className="text-xs text-muted-foreground mt-1">Tip: for 101/201/301, enter <span className="font-medium">01</span> and click “Select matching”.</p>
+                          <p className="text-xs text-muted-foreground mt-1">Tip: for 101/201/301, enter <span className="font-medium">01</span> and click ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“Select matchingÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â.</p>
                         </div>
 
                         <div className="space-y-2">
@@ -815,7 +1042,7 @@ export default function RoomComponents() {
                               )}
                             </div>
                           ))}
-                          <p className="text-xs text-muted-foreground">One custom room name per field. Use “Add another” for multiple custom rooms.</p>
+                          <p className="text-xs text-muted-foreground">One custom room name per field. Use ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€¦Ã¢â‚¬Å“Add anotherÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â for multiple custom rooms.</p>
                         </div>
 
                         <p className="text-xs text-muted-foreground">
@@ -871,20 +1098,42 @@ export default function RoomComponents() {
                 <CardContent>
                   <form onSubmit={onComponentSubmit} className="space-y-4">
                     <div>
-                      <Label htmlFor="room_id">Room *</Label>
-                      <select
-                        id="room_id"
-                        className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                        value={componentForm.room_id}
-                        onChange={(e) => setComponentForm((p) => ({ ...p, room_id: e.target.value }))}
-                        required
-                      >
-                        <option value="">-- Select room --</option>
-                        {rooms.map((r) => (
-                          <option key={r.id} value={r.id}>{roomLabel(r)}</option>
-                        ))}
-                      </select>
-                      {rooms.length === 0 && <p className="text-xs text-amber-600 mt-1">Create a room first.</p>}
+                      <div className="flex items-center justify-between gap-2">
+                        <Label htmlFor="room_id">{bulkComponentMode ? 'Target Rooms *' : 'Room *'}</Label>
+                        {!editingComponentId && (
+                          <label className="flex items-center gap-2 text-xs text-muted-foreground">
+                            <input type="checkbox" checked={bulkComponentMode} onChange={(e)=>{ setBulkComponentMode(e.target.checked); setComponentTargetRoomIds([]); }} />
+                            Apply to multiple rooms
+                          </label>
+                        )}
+                      </div>
+                      {!bulkComponentMode ? (
+                        <>
+                          <select
+                            id="room_id"
+                            className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                            value={componentForm.room_id}
+                            onChange={(e) => setComponentForm((p) => ({ ...p, room_id: e.target.value }))}
+                            required={!bulkComponentMode}
+                          >
+                            <option value="">-- Select room --</option>
+                            {rooms.map((r) => (
+                              <option key={r.id} value={r.id}>{roomLabel(r)}</option>
+                            ))}
+                          </select>
+                          {rooms.length === 0 && <p className="text-xs text-amber-600 mt-1">Create a room first.</p>}
+                        </>
+                      ) : (
+                        <div className="mt-1 max-h-36 overflow-auto border rounded-md p-2 space-y-1">
+                          {rooms.map((r) => (
+                            <label key={r.id} className="flex items-center gap-2 text-sm">
+                              <input type="checkbox" checked={componentTargetRoomIds.includes(r.id)} onChange={() => setComponentTargetRoomIds((prev)=>prev.includes(r.id)?prev.filter((id)=>id!==r.id):[...prev,r.id])} />
+                              <span>{roomLabel(r)}</span>
+                            </label>
+                          ))}
+                          {rooms.length === 0 && <p className="text-xs text-amber-600">Create a room first.</p>}
+                        </div>
+                      )}
                     </div>
                     <div>
                       <Label>Product / Component *</Label>
@@ -917,7 +1166,7 @@ export default function RoomComponents() {
                           id="unit_id"
                           className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                           value={componentForm.unit_id}
-                          onChange={(e) => setComponentForm((p) => ({ ...p, unit_id: e.target.value }))}
+                          onChange={(e) => { const v = e.target.value; setComponentForm((p) => ({ ...p, unit_id: v })); if (v) localStorage.setItem('roomComponents.lastUnitId', v); }}
                         >
                           <option value="">-- Unit --</option>
                           {units.map((u) => (
@@ -939,8 +1188,8 @@ export default function RoomComponents() {
                       Same room + same product + same unit will be merged automatically (quantity summed).
                     </p>
                     <div className="flex gap-2">
-                      <Button type="submit" disabled={savingComponent || !componentForm.room_id || !componentForm.product_id}>
-                        {savingComponent ? 'Saving...' : editingComponentId ? 'Update Component' : 'Add Component'}
+                      <Button type="submit" disabled={savingComponent || !componentForm.product_id || (!bulkComponentMode && !componentForm.room_id) || (bulkComponentMode && componentTargetRoomIds.length === 0)}>
+                        {savingComponent ? 'Saving...' : editingComponentId ? 'Update Component' : (bulkComponentMode ? `Add to ${componentTargetRoomIds.length} room(s)` : 'Add Component')}
                       </Button>
                       {editingComponentId && <Button type="button" variant="outline" onClick={resetComponentForm}>Cancel</Button>}
                     </div>
@@ -983,11 +1232,141 @@ export default function RoomComponents() {
             </Card>
           )}
 
+          {showManageForms && buildingId && (
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Copy Rooms / Components to Other Flats</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div>
+                    <Label>Source flat (template)</Label>
+                    <select className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={copySourceFlatId} onChange={(e)=>setCopySourceFlatId(e.target.value)}>
+                      <option value="">-- Select source flat --</option>
+                      {flats.map((f)=><option key={f.id} value={f.id}>{flatLabel(f)}</option>)}
+                    </select>
+                  </div>
+                  <div className="md:col-span-2">
+                    <Label>Target flats</Label>
+                    <div className="mt-1 max-h-32 overflow-auto border rounded-md p-2 space-y-1">
+                      {flats.map((f)=>(
+                        <label key={f.id} className="flex items-center gap-2 text-sm">
+                          <input type="checkbox" checked={copyTargetFlatIds.includes(f.id)} onChange={()=>toggleCopyTargetFlat(f.id)} disabled={String(f.id)===String(copySourceFlatId)} />
+                          <span>{flatLabel(f)}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+                <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={copyIncludeComponents} onChange={(e)=>setCopyIncludeComponents(e.target.checked)} />Include components (product/qty/unit/notes)</label>
+                <div className="flex gap-2">
+                  <Button type="button" variant="outline" onClick={onCopyRooms} disabled={copyingRooms || !copySourceFlatId || copyTargetFlatIds.length===0}>{copyingRooms ? 'Copying...' : 'Copy to selected flats'}</Button>
+                  <Button type="button" variant="ghost" onClick={()=>{setCopySourceFlatId(''); setCopyTargetFlatIds([]);}}>Clear</Button>
+                </div>
+                <p className="text-xs text-muted-foreground">Duplicates are skipped/merged safely. Useful for same-structure flats (101/201/301).</p>
+              </CardContent>
+            </Card>
+          )}
+
           <Card>
             <CardHeader>
-              <CardTitle className="text-base flex items-center gap-2"><Package className="w-4 h-4" /> Components Used in Rooms ({components.length})</CardTitle>
+              <CardTitle className="text-base">Workflow Tools</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="flex flex-wrap gap-2 items-center">
+                <span className="text-sm font-medium">View:</span>
+                <Button type="button" size="sm" variant={viewMode === 'table' ? 'default' : 'outline'} onClick={() => setViewMode('table')}>Table view</Button>
+                <Button type="button" size="sm" variant={viewMode === 'room' ? 'default' : 'outline'} onClick={() => setViewMode('room')}>Room-first view</Button>
+                {lastBulkAction?.ids?.length > 0 && (
+                  <Button type="button" size="sm" variant="outline" onClick={undoLastBulkAction} disabled={undoing}>
+                    {undoing ? 'Undoing...' : `Undo last bulk (${lastBulkAction.ids.length})`}
+                  </Button>
+                )}
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-end">
+                <div className="md:col-span-2">
+                  <Label>Component preset</Label>
+                  <select className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={selectedPresetId} onChange={(e)=>setSelectedPresetId(e.target.value)}>
+                    <option value="">-- Select preset --</option>
+                    {presets.map((p)=><option key={p.id} value={p.id}>{p.name} ({p.items?.length || 0} items)</option>)}
+                  </select>
+                </div>
+                <div className="flex gap-2">
+                  <Button type="button" variant="outline" onClick={applyPreset} disabled={!selectedPresetId}>Apply preset</Button>
+                  <Button type="button" variant="ghost" onClick={deletePreset} disabled={!selectedPresetId}>Delete</Button>
+                </div>
+                <div />
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-2 items-end">
+                <div className="md:col-span-2">
+                  <Label>Save preset from room</Label>
+                  <div className="flex gap-2 mt-1">
+                    <select className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm" value={focusedRoomId} onChange={(e)=>{ const v=e.target.value; setFocusedRoomId(v); if(v && !bulkComponentMode && !editingComponentId) setComponentForm((p)=>({...p, room_id:v})); }}>
+                      <option value="">-- Select room --</option>
+                      {rooms.map((r)=><option key={r.id} value={r.id}>{roomLabel(r)}</option>)}
+                    </select>
+                    <Input value={newPresetName} onChange={(e)=>setNewPresetName(e.target.value)} placeholder="Preset name (e.g. Standard Kitchen)" />
+                  </div>
+                </div>
+                <div className="flex gap-2">
+                  <Button type="button" variant="outline" onClick={savePresetFromFocusedRoom}>Save preset</Button>
+                </div>
+                <div className="text-xs text-muted-foreground">Applies to selected room / multiple-room mode target. Undo removes newly created rows only (merged qty changes are not rolled back).</div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Overview / Filters</CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-sm">
+                <div className="rounded border p-2"><div className="text-muted-foreground text-xs">Flats covered</div><div className="font-semibold">{stats.flatsCovered}</div></div>
+                <div className="rounded border p-2"><div className="text-muted-foreground text-xs">Rooms</div><div className="font-semibold">{stats.roomsCount}</div></div>
+                <div className="rounded border p-2"><div className="text-muted-foreground text-xs">Components</div><div className="font-semibold">{stats.componentsCount}</div></div>
+                <div className="rounded border p-2"><div className="text-muted-foreground text-xs">Rooms w/o components</div><div className="font-semibold">{stats.roomsWithoutComponents}</div></div>
+                <div className="rounded border p-2"><div className="text-muted-foreground text-xs">Incomplete qty rows</div><div className="font-semibold">{stats.incompleteQty}</div></div>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-5 gap-2">
+                <select className="rounded-md border border-input bg-background px-3 py-2 text-sm" value={filters.floor} onChange={(e) => setFilters((p) => ({ ...p, floor: e.target.value, flat: '' }))}>
+                  <option value="">All floors</option>
+                  {Array.from(new Map(flats.filter((f)=>f.floor_id).map((f)=>[String(f.floor_id), f.floor?.name || `Floor #${f.floor_id}`])).entries()).map(([id,name]) => <option key={id} value={id}>{name}</option>)}
+                </select>
+                <select className="rounded-md border border-input bg-background px-3 py-2 text-sm" value={filters.flat} onChange={(e) => setFilters((p) => ({ ...p, flat: e.target.value }))}>
+                  <option value="">All flats</option>
+                  {flats.filter((f)=>!filters.floor || String(f.floor_id)===String(filters.floor)).map((f) => <option key={f.id} value={f.id}>{flatLabel(f)}</option>)}
+                </select>
+                <select className="rounded-md border border-input bg-background px-3 py-2 text-sm" value={filters.room} onChange={(e) => setFilters((p) => ({ ...p, room: e.target.value }))}>
+                  <option value="">All rooms</option>
+                  {rooms.filter((r)=>!filters.flat || String(r.flat_id)===String(filters.flat)).map((r) => <option key={r.id} value={r.id}>{roomLabel(r)}</option>)}
+                </select>
+                <Input placeholder="Filter product name/SKU" value={filters.product} onChange={(e) => setFilters((p) => ({ ...p, product: e.target.value }))} />
+                <label className="flex items-center gap-2 text-sm px-2"><input type="checkbox" checked={filters.onlyIncomplete} onChange={(e)=>setFilters((p)=>({...p, onlyIncomplete: e.target.checked}))} />Only incomplete qty</label>
+              </div>
+              {roomsWithoutComponentsList.length > 0 && (
+                <p className="text-xs text-amber-700">Rooms without components: {roomsWithoutComponentsList.slice(0,8).map((r)=>`${r.name} (${r.flat?.name || r.flat_id})`).join(', ')}{roomsWithoutComponentsList.length>8 ? ` +${roomsWithoutComponentsList.length-8} more` : ''}</p>
+              )}
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base flex items-center gap-2"><Package className="w-4 h-4" /> Components Used in Rooms ({filteredComponents.length}/{components.length})</CardTitle>
             </CardHeader>
             <CardContent>
+              {viewMode === 'room' && (
+                <div className="mb-3 flex flex-wrap gap-2 items-center">
+                  <Label className="mb-0">Focused room</Label>
+                  <select className="rounded-md border border-input bg-background px-3 py-2 text-sm min-w-[260px]" value={focusedRoomId} onChange={(e)=>{ const v=e.target.value; setFocusedRoomId(v); if(v && !bulkComponentMode && !editingComponentId) setComponentForm((p)=>({...p, room_id:v})); }}>
+                    <option value="">-- Select room --</option>
+                    {rooms.map((r)=><option key={r.id} value={r.id}>{roomLabel(r)}</option>)}
+                  </select>
+                  <span className="text-xs text-muted-foreground">Room-first view shows only the selected room's components.</span>
+                </div>
+              )}
               <div className="overflow-auto border rounded-md">
                 <table className="w-full text-sm">
                   <thead className="bg-muted/50">
@@ -1006,76 +1385,82 @@ export default function RoomComponents() {
                     </tr>
                   </thead>
                   <tbody>
-                    {components.length === 0 ? (
-                      <tr><td colSpan={11} className="px-3 py-8 text-center text-muted-foreground">No components added yet.</td></tr>
-                    ) : components.map((row) => {
-                      const draft = getVerifyDraft(row);
-                      const verifiedName = row.verifier?.name || row.verifier_name || (row.verified_by ? `User #${row.verified_by}` : '-');
-                      const verifiedAt = row.verified_at ? new Date(row.verified_at).toLocaleString() : '-';
-                      return (
-                        <tr key={row.id} className="border-t align-top">
-                          <td className="px-3 py-2 font-medium">{row.room?.name || '-'}</td>
-                          <td className="px-3 py-2 text-muted-foreground">{flatLabel(row.room?.flat)}</td>
-                          <td className="px-3 py-2">
-                            {row.product?.name || '-'}
-                            {row.product?.sku ? <span className="text-muted-foreground text-xs"> ({row.product.sku})</span> : null}
-                          </td>
-                          <td className="px-3 py-2 text-right tabular-nums">{fmtQty(row.quantity)}</td>
-                          <td className="px-3 py-2">{row.unit?.name || row.product?.unit?.name || '-'}</td>
-                          <td className="px-3 py-2 text-muted-foreground">{row.notes || '-'}</td>
-                          <td className="px-3 py-2">
-                            {canVerifyComponents ? (
-                              <Input
-                                type="number"
-                                min="0"
-                                step="0.001"
-                                value={draft.actual_quantity}
-                                onChange={(e) => setVerifyDraft(row.id, { ...getVerifyDraft(row), actual_quantity: e.target.value })}
-                                placeholder="Actual qty"
-                                className="h-8"
-                              />
-                            ) : (
-                              <span className="tabular-nums">{row.actual_quantity == null ? '-' : fmtQty(row.actual_quantity)}</span>
-                            )}
-                          </td>
-                          <td className="px-3 py-2">
-                            {canVerifyComponents ? (
-                              <Input
-                                value={draft.verification_remark}
-                                onChange={(e) => setVerifyDraft(row.id, { ...getVerifyDraft(row), verification_remark: e.target.value })}
-                                placeholder="Remark"
-                                className="h-8"
-                              />
-                            ) : (
-                              <span className="text-muted-foreground">{row.verification_remark || '-'}</span>
-                            )}
-                          </td>
-                          <td className="px-3 py-2 text-muted-foreground whitespace-nowrap">{row.verified_at ? verifiedName : '-'}</td>
-                          <td className="px-3 py-2 text-muted-foreground whitespace-nowrap">{verifiedAt}</td>
-                          <td className="px-3 py-2 text-right">
-                            <div className="inline-flex gap-2 items-center">
-                              {canVerifyComponents && (
-                                <Button
-                                  type="button"
-                                  size="sm"
-                                  variant="outline"
-                                  className="h-8"
-                                  disabled={savingVerifyId === row.id}
-                                  onClick={() => onSaveVerification(row)}
-                                >
-                                  {savingVerifyId === row.id ? 'Saving...' : 'Save'}
-                                </Button>
-                              )}
-                              {canManageComponents && (
-                                <>
-                                  <button type="button" className="text-blue-600 hover:underline" onClick={() => onEditComponent(row)} title="Edit"><Pencil className="w-4 h-4" /></button>
-                                  <button type="button" className="text-red-600 hover:underline" onClick={() => onDeleteComponent(row)} title="Delete"><Trash2 className="w-4 h-4" /></button>
-                                </>
-                              )}
-                            </div>
+                    {visibleComponents.length === 0 ? (
+                      <tr><td colSpan={11} className="px-3 py-8 text-center text-muted-foreground">No components found for current view/filters.</td></tr>
+                    ) : groupedComponents.flatMap((group) => {
+                      const collapsed = !!collapsedGroups[group.key];
+                      const header = (
+                        <tr key={`g-${group.key}`} className="border-t bg-muted/30">
+                          <td colSpan={11} className="px-3 py-2">
+                            <button type="button" className="font-medium hover:underline" onClick={() => setCollapsedGroups((p) => ({ ...p, [group.key]: !p[group.key] }))}>
+                              {collapsed ? 'Ã¢â€“Â¶' : 'Ã¢â€“Â¼'} {group.label} <span className="text-muted-foreground font-normal">({group.rows.length} items)</span>
+                            </button>
                           </td>
                         </tr>
                       );
+                      if (collapsed) return [header];
+                      const rows = group.rows.map((row) => {
+                        const draft = getVerifyDraft(row);
+                        const verifiedName = row.verifier?.name || row.verifier_name || (row.verified_by ? `User #${row.verified_by}` : '-');
+                        const verifiedAt = row.verified_at ? new Date(row.verified_at).toLocaleString() : '-';
+                        return (
+                          <tr key={row.id} className="border-t align-top">
+                            <td className="px-3 py-2 font-medium">{row.room?.name || '-'}</td>
+                            <td className="px-3 py-2 text-muted-foreground">{flatLabel(row.room?.flat)}</td>
+                            <td className="px-3 py-2">
+                              {row.product?.name || '-'}
+                              {row.product?.sku ? <span className="text-muted-foreground text-xs"> ({row.product.sku})</span> : null}
+                            </td>
+                            <td className="px-3 py-2 text-right tabular-nums">
+                              {canManageComponents && editingQtyId === row.id ? (
+                                <div className="flex items-center gap-1 justify-end">
+                                  <Input type="number" min="0" step="0.001" value={editingQtyValue} onChange={(e)=>setEditingQtyValue(e.target.value)} className="h-8 w-24" />
+                                  <Button type="button" size="sm" variant="outline" className="h-8 px-2" onClick={()=>onInlineQtySave(row)}>Save</Button>
+                                  <Button type="button" size="sm" variant="ghost" className="h-8 px-2" onClick={()=>{setEditingQtyId(null); setEditingQtyValue('');}}>X</Button>
+                                </div>
+                              ) : (
+                                <button type="button" className={canManageComponents ? "hover:underline underline-offset-2" : ""} onClick={() => { if (!canManageComponents) return; setEditingQtyId(row.id); setEditingQtyValue(row.quantity ?? ''); }} title={canManageComponents ? "Click to edit qty" : undefined}>
+                                  {fmtQty(row.quantity)}
+                                </button>
+                              )}
+                            </td>
+                            <td className="px-3 py-2">{row.unit?.name || row.product?.unit?.name || '-'}</td>
+                            <td className="px-3 py-2 text-muted-foreground">{row.notes || '-'}</td>
+                            <td className="px-3 py-2">
+                              {canVerifyComponents ? (
+                                <Input type="number" min="0" step="0.001" value={draft.actual_quantity} onChange={(e) => setVerifyDraft(row.id, { ...getVerifyDraft(row), actual_quantity: e.target.value })} placeholder="Actual qty" className="h-8" />
+                              ) : (
+                                <span className="tabular-nums">{row.actual_quantity == null ? '-' : fmtQty(row.actual_quantity)}</span>
+                              )}
+                            </td>
+                            <td className="px-3 py-2">
+                              {canVerifyComponents ? (
+                                <Input value={draft.verification_remark} onChange={(e) => setVerifyDraft(row.id, { ...getVerifyDraft(row), verification_remark: e.target.value })} placeholder="Remark" className="h-8" />
+                              ) : (
+                                <span className="text-muted-foreground">{row.verification_remark || '-'}</span>
+                              )}
+                            </td>
+                            <td className="px-3 py-2 text-muted-foreground whitespace-nowrap">{row.verified_at ? verifiedName : '-'}</td>
+                            <td className="px-3 py-2 text-muted-foreground whitespace-nowrap">{verifiedAt}</td>
+                            <td className="px-3 py-2 text-right">
+                              <div className="inline-flex gap-2 items-center">
+                                {canVerifyComponents && (
+                                  <Button type="button" size="sm" variant="outline" className="h-8" disabled={savingVerifyId === row.id} onClick={() => onSaveVerification(row)}>
+                                    {savingVerifyId === row.id ? 'Saving...' : 'Save'}
+                                  </Button>
+                                )}
+                                {canManageComponents && (
+                                  <>
+                                    <button type="button" className="text-blue-600 hover:underline" onClick={() => onEditComponent(row)} title="Edit"><Pencil className="w-4 h-4" /></button>
+                                    <button type="button" className="text-red-600 hover:underline" onClick={() => onDeleteComponent(row)} title="Delete"><Trash2 className="w-4 h-4" /></button>
+                                  </>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      });
+                      return [header, ...rows];
                     })}
                   </tbody>
                 </table>
@@ -1155,3 +1540,4 @@ export default function RoomComponents() {
     </div>
   );
 }
+

@@ -612,6 +612,7 @@ class BuildingDetailController extends Controller
         return $this->success($message, [
             'created_count' => $created,
             'skipped_count' => $skipped,
+            'created_ids' => collect($createdRooms)->pluck('id')->values(),
         ], [], 201);
     }
 
@@ -766,6 +767,156 @@ class BuildingDetailController extends Controller
 
         $roomProduct->load(['room.flat.wing', 'room.flat.floor', 'room.floor', 'room.wing', 'product.unit', 'unit', 'verifier']);
         return $this->success('Room component verified', ['room_product' => $roomProduct]);
+    }
+
+    public function storeRoomProductsBulk(Request $request, Building $building): JsonResponse
+    {
+        $this->authorize('buildings.update');
+
+        $validated = $request->validate([
+            'room_ids' => ['required', 'array', 'min:1'],
+            'room_ids.*' => ['integer', 'distinct', 'exists:building_rooms,id'],
+            'product_id' => ['required', 'exists:products,id'],
+            'quantity' => ['required', 'numeric', 'min:0'],
+            'unit_id' => ['nullable', 'exists:units,id'],
+            'notes' => ['nullable', 'string'],
+        ]);
+
+        $rooms = $building->rooms()->whereIn('id', $validated['room_ids'])->get()->keyBy('id');
+        if ($rooms->count() !== count($validated['room_ids'])) {
+            return $this->error('One or more selected rooms do not belong to this building.', [], 422);
+        }
+
+        $unitId = $validated['unit_id'] ?? null;
+        $created = 0;
+        $merged = 0;
+
+        $createdIds = [];
+        foreach ($validated['room_ids'] as $roomId) {
+            $room = $rooms->get($roomId);
+            if (!$room) continue;
+            $existing = $building->roomProducts()
+                ->where('room_id', $room->id)
+                ->where('product_id', $validated['product_id'])
+                ->where(function ($q) use ($unitId) {
+                    if ($unitId === null) $q->whereNull('unit_id');
+                    else $q->where('unit_id', $unitId);
+                })->first();
+
+            if ($existing) {
+                $existing->quantity = (float) $existing->quantity + (float) $validated['quantity'];
+                $existing->notes = $existing->notes ?: ($validated['notes'] ?? null);
+                $existing->save();
+                $merged++;
+            } else {
+                $rp = $building->roomProducts()->create([
+                    'room_id' => $room->id,
+                    'product_id' => $validated['product_id'],
+                    'quantity' => $validated['quantity'],
+                    'unit_id' => $unitId,
+                    'notes' => $validated['notes'] ?? null,
+                ]);
+                $createdIds[] = $rp->id;
+                $created++;
+            }
+        }
+
+        return $this->success("Components added: {$created}. Merged into existing: {$merged}.", [
+            'created_count' => $created,
+            'merged_count' => $merged,
+            'created_ids' => $createdIds,
+        ]);
+    }
+
+    public function copyRoomsToFlats(Request $request, Building $building): JsonResponse
+    {
+        $this->authorize('buildings.update');
+
+        $validated = $request->validate([
+            'source_flat_id' => ['required', 'integer', 'exists:building_flats,id'],
+            'target_flat_ids' => ['required', 'array', 'min:1'],
+            'target_flat_ids.*' => ['integer', 'distinct', 'exists:building_flats,id'],
+            'include_components' => ['nullable', 'boolean'],
+        ]);
+
+        $includeComponents = (bool) ($validated['include_components'] ?? false);
+        $flatIds = array_values(array_unique(array_merge([$validated['source_flat_id']], $validated['target_flat_ids'])));
+        $flats = $building->flats()->with(['floor', 'wing'])->whereIn('id', $flatIds)->get()->keyBy('id');
+        if (!$flats->has($validated['source_flat_id'])) {
+            return $this->error('Source flat does not belong to this building.', [], 422);
+        }
+        foreach ($validated['target_flat_ids'] as $fid) {
+            if (!$flats->has($fid)) return $this->error('One or more target flats do not belong to this building.', [], 422);
+        }
+
+        $sourceRooms = $building->rooms()->where('flat_id', $validated['source_flat_id'])->orderBy('name')->get();
+        if ($sourceRooms->isEmpty()) {
+            return $this->error('Source flat has no rooms to copy.', [], 422);
+        }
+
+        $roomsCreated = 0; $roomsSkipped = 0; $componentsCreated = 0; $componentsMerged = 0;
+        foreach ($validated['target_flat_ids'] as $targetFlatId) {
+            if ((int) $targetFlatId === (int) $validated['source_flat_id']) continue;
+            $targetFlat = $flats->get($targetFlatId);
+            if (!$targetFlat) continue;
+
+            $existingRooms = $building->rooms()->where('flat_id', $targetFlat->id)->get();
+            $existingRoomLookup = [];
+            foreach ($existingRooms as $er) $existingRoomLookup[mb_strtolower(trim((string)$er->name))] = $er;
+
+            foreach ($sourceRooms as $sourceRoom) {
+                $key = mb_strtolower(trim((string) $sourceRoom->name));
+                $targetRoom = $existingRoomLookup[$key] ?? null;
+                if (!$targetRoom) {
+                    $targetRoom = $building->rooms()->create([
+                        'flat_id' => $targetFlat->id,
+                        'floor_id' => $targetFlat->floor_id,
+                        'wing_id' => $targetFlat->wing_id,
+                        'name' => $sourceRoom->name,
+                        'notes' => $sourceRoom->notes,
+                    ]);
+                    $existingRoomLookup[$key] = $targetRoom;
+                    $roomsCreated++;
+                } else {
+                    $roomsSkipped++;
+                }
+
+                if ($includeComponents) {
+                    $sourceComponents = $building->roomProducts()->where('room_id', $sourceRoom->id)->get();
+                    foreach ($sourceComponents as $sc) {
+                        $unitId = $sc->unit_id;
+                        $existing = $building->roomProducts()
+                            ->where('room_id', $targetRoom->id)
+                            ->where('product_id', $sc->product_id)
+                            ->where(function ($q) use ($unitId) {
+                                if ($unitId === null) $q->whereNull('unit_id'); else $q->where('unit_id', $unitId);
+                            })->first();
+                        if ($existing) {
+                            $existing->quantity = (float)$existing->quantity + (float)$sc->quantity;
+                            if (!$existing->notes && $sc->notes) $existing->notes = $sc->notes;
+                            $existing->save();
+                            $componentsMerged++;
+                        } else {
+                            $building->roomProducts()->create([
+                                'room_id' => $targetRoom->id,
+                                'product_id' => $sc->product_id,
+                                'quantity' => $sc->quantity,
+                                'unit_id' => $sc->unit_id,
+                                'notes' => $sc->notes,
+                            ]);
+                            $componentsCreated++;
+                        }
+                    }
+                }
+            }
+        }
+
+        return $this->success("Copy complete. Rooms created: {$roomsCreated}, skipped: {$roomsSkipped}. Components created: {$componentsCreated}, merged: {$componentsMerged}.", [
+            'rooms_created' => $roomsCreated,
+            'rooms_skipped' => $roomsSkipped,
+            'components_created' => $componentsCreated,
+            'components_merged' => $componentsMerged,
+        ]);
     }
 
     public function roomComponentsSummary(Building $building): JsonResponse

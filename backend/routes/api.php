@@ -469,10 +469,12 @@ Route::prefix('v1')->group(function () {
     Route::get('/buildings/{building}/rooms', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'rooms']);
     Route::post('/buildings/{building}/rooms', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'storeRoom']);
     Route::post('/buildings/{building}/rooms/bulk', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'storeRoomsBulk']);
+    Route::post('/buildings/{building}/rooms/copy', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'copyRoomsToFlats']);
     Route::put('/buildings/{building}/rooms/{room}', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'updateRoom']);
     Route::delete('/buildings/{building}/rooms/{room}', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'destroyRoom']);
     Route::get('/buildings/{building}/room-products', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'roomProducts']);
     Route::post('/buildings/{building}/room-products', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'storeRoomProduct']);
+    Route::post('/buildings/{building}/room-products/bulk', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'storeRoomProductsBulk']);
     Route::put('/buildings/{building}/room-products/{roomProduct}', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'updateRoomProduct']);
     Route::put('/buildings/{building}/room-products/{roomProduct}/verify', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'verifyRoomProduct']);
     Route::delete('/buildings/{building}/room-products/{roomProduct}', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'destroyRoomProduct']);
