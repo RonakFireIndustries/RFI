@@ -16,6 +16,18 @@ import { can, isSuperAdmin as isSuperAdminUser } from '@/utils/permissions';
 
 const emptyRoomForm = { flat_id: '', name: '', notes: '' };
 const emptyComponentForm = { room_id: '', product_id: '', quantity: '', unit_id: '', notes: '' };
+const ROOM_TEMPLATES = [
+  { key: 'hall', label: 'Hall' },
+  { key: 'kitchen', label: 'Kitchen' },
+  { key: 'storeRoom', label: 'Store Room' },
+];
+const defaultTemplateState = {
+  hall: false,
+  kitchen: false,
+  storeRoom: false,
+  bedroomCount: 0,
+  otherRooms: [''],
+};
 
 const fmtQty = (value) => {
   const n = Number(value ?? 0);
@@ -48,6 +60,9 @@ export default function RoomComponents() {
   const [editingComponentId, setEditingComponentId] = useState(null);
   const [verifyDrafts, setVerifyDrafts] = useState({});
   const [savingVerifyId, setSavingVerifyId] = useState(null);
+  const [selectedFlatIds, setSelectedFlatIds] = useState([]);
+  const [roomTemplate, setRoomTemplate] = useState(defaultTemplateState);
+  const [flatPattern, setFlatPattern] = useState('');
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
 
@@ -126,29 +141,81 @@ export default function RoomComponents() {
     setRoomForm(emptyRoomForm);
     setEditingRoomId(null);
   };
+  const resetTemplate = () => {
+    setRoomTemplate(defaultTemplateState);
+    setSelectedFlatIds([]);
+    setFlatPattern('');
+  };
   const resetComponentForm = () => {
     setComponentForm(emptyComponentForm);
     setEditingComponentId(null);
   };
 
+  const buildTemplateRooms = () => {
+    const names = [];
+    if (roomTemplate.hall) names.push('Hall');
+    if (roomTemplate.kitchen) names.push('Kitchen');
+    const count = Math.max(0, Math.min(20, Number(roomTemplate.bedroomCount || 0)));
+    for (let i = 1; i <= count; i += 1) names.push(`Bedroom ${i}`);
+    if (roomTemplate.storeRoom) names.push('Store Room');
+    (roomTemplate.otherRooms || []).forEach((v) => {
+      const name = String(v || '').trim();
+      if (name) names.push(name);
+    });
+    // de-dupe within submission (case-insensitive), preserve first
+    const seen = new Set();
+    return names.filter((n) => {
+      const k = n.toLowerCase();
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  };
+
   const onRoomSubmit = async (e) => {
     e.preventDefault();
     if (!buildingId) return;
-    setSavingRoom(true);
     setError('');
     setMessage('');
-    try {
-      if (editingRoomId) {
+
+    if (editingRoomId) {
+      setSavingRoom(true);
+      try {
         await buildingDetailService.updateRoom(buildingId, editingRoomId, roomForm);
         setMessage('Room updated.');
-      } else {
-        await buildingDetailService.createRoom(buildingId, roomForm);
-        setMessage('Room created.');
+        resetRoomForm();
+        await loadBuildingData(buildingId);
+      } catch (e2) {
+        setError(e2?.response?.data?.message || 'Failed to save room.');
+      } finally {
+        setSavingRoom(false);
       }
-      resetRoomForm();
+      return;
+    }
+
+    const roomsToCreate = buildTemplateRooms();
+    if (selectedFlatIds.length === 0) {
+      setError('Select at least one flat.');
+      return;
+    }
+    if (roomsToCreate.length === 0) {
+      setError('Select at least one room template or enter a custom room name.');
+      return;
+    }
+
+    setSavingRoom(true);
+    try {
+      const res = await buildingDetailService.createRoomsBulk(buildingId, {
+        flat_ids: selectedFlatIds.map((id) => Number(id)),
+        rooms: roomsToCreate.map((name) => ({ name })),
+      });
+      const created = res?.created_count ?? 0;
+      const skipped = res?.skipped_count ?? 0;
+      setMessage(`Rooms created: ${created}. Skipped duplicates: ${skipped}.`);
+      resetTemplate();
       await loadBuildingData(buildingId);
     } catch (e2) {
-      setError(e2?.response?.data?.message || 'Failed to save room.');
+      setError(e2?.response?.data?.message || 'Failed to create rooms.');
     } finally {
       setSavingRoom(false);
     }
@@ -157,6 +224,24 @@ export default function RoomComponents() {
   const onEditRoom = (room) => {
     setEditingRoomId(room.id);
     setRoomForm({ flat_id: room.flat_id || '', name: room.name || '', notes: room.notes || '' });
+  };
+
+  const toggleFlatSelection = (flatId) => {
+    setSelectedFlatIds((prev) => (
+      prev.includes(flatId) ? prev.filter((id) => id !== flatId) : [...prev, flatId]
+    ));
+  };
+
+  const selectAllFlats = () => setSelectedFlatIds(flats.map((f) => f.id));
+  const clearAllFlats = () => setSelectedFlatIds([]);
+  const selectFlatsByPattern = () => {
+    const p = flatPattern.trim().toLowerCase();
+    if (!p) return;
+    const matches = flats.filter((f) => {
+      const name = String(f.name || f.flat_number || '').toLowerCase();
+      return name.endsWith(p) || name === p;
+    }).map((f) => f.id);
+    setSelectedFlatIds((prev) => Array.from(new Set([...prev, ...matches])));
   };
 
   const onDeleteRoom = async (room) => {
@@ -533,6 +618,7 @@ export default function RoomComponents() {
                 setBuildingId(e.target.value);
                 resetRoomForm();
                 resetComponentForm();
+                resetTemplate();
               }}
             >
               <option value="">-- Select a building --</option>
@@ -568,53 +654,181 @@ export default function RoomComponents() {
             <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
               <Card>
                 <CardHeader>
-                  <CardTitle className="text-base flex items-center gap-2"><Layers className="w-4 h-4" /> {editingRoomId ? 'Edit Room' : 'Add Room'}</CardTitle>
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <Layers className="w-4 h-4" /> {editingRoomId ? 'Edit Room' : 'Add Rooms (Template)'}
+                  </CardTitle>
                 </CardHeader>
                 <CardContent>
                   <form onSubmit={onRoomSubmit} className="space-y-4">
-                    <div>
-                      <Label htmlFor="flat_id">Flat / Unit *</Label>
-                      <select
-                        id="flat_id"
-                        className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                        value={roomForm.flat_id}
-                        onChange={(e) => setRoomForm((p) => ({ ...p, flat_id: e.target.value }))}
-                        required
-                      >
-                        <option value="">-- Select flat --</option>
-                        {flats.map((f) => (
-                          <option key={f.id} value={f.id}>{flatLabel(f)}</option>
-                        ))}
-                      </select>
-                      {flats.length === 0 && (
-                        <p className="text-xs text-amber-600 mt-1">No flats found for this building. Add flats in the building first.</p>
-                      )}
-                    </div>
-                    <div>
-                      <Label htmlFor="room_name">Room Name *</Label>
-                      <Input
-                        id="room_name"
-                        value={roomForm.name}
-                        onChange={(e) => setRoomForm((p) => ({ ...p, name: e.target.value }))}
-                        placeholder="e.g. Living Room, Bedroom, Kitchen"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <Label htmlFor="room_notes">Notes</Label>
-                      <Input
-                        id="room_notes"
-                        value={roomForm.notes}
-                        onChange={(e) => setRoomForm((p) => ({ ...p, notes: e.target.value }))}
-                        placeholder="Optional notes"
-                      />
-                    </div>
-                    <div className="flex gap-2">
-                      <Button type="submit" disabled={savingRoom || !roomForm.flat_id}>
-                        {savingRoom ? 'Saving...' : editingRoomId ? 'Update Room' : 'Add Room'}
-                      </Button>
-                      {editingRoomId && <Button type="button" variant="outline" onClick={resetRoomForm}>Cancel</Button>}
-                    </div>
+                    {editingRoomId ? (
+                      <>
+                        <div>
+                          <Label htmlFor="flat_id">Flat / Unit *</Label>
+                          <select
+                            id="flat_id"
+                            className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                            value={roomForm.flat_id}
+                            onChange={(e) => setRoomForm((p) => ({ ...p, flat_id: e.target.value }))}
+                            required
+                          >
+                            <option value="">-- Select flat --</option>
+                            {flats.map((f) => (
+                              <option key={f.id} value={f.id}>{flatLabel(f)}</option>
+                            ))}
+                          </select>
+                        </div>
+                        <div>
+                          <Label htmlFor="room_name">Room Name *</Label>
+                          <Input id="room_name" value={roomForm.name} onChange={(e) => setRoomForm((p) => ({ ...p, name: e.target.value }))} required />
+                        </div>
+                        <div>
+                          <Label htmlFor="room_notes">Notes</Label>
+                          <Input id="room_notes" value={roomForm.notes} onChange={(e) => setRoomForm((p) => ({ ...p, notes: e.target.value }))} placeholder="Optional notes" />
+                        </div>
+                        <div className="flex gap-2">
+                          <Button type="submit" disabled={savingRoom || !roomForm.flat_id}>
+                            {savingRoom ? 'Saving...' : 'Update Room'}
+                          </Button>
+                          <Button type="button" variant="outline" onClick={resetRoomForm}>Cancel</Button>
+                        </div>
+                      </>
+                    ) : (
+                      <>
+                        <div>
+                          <div className="flex items-center justify-between gap-2 mb-1">
+                            <Label>Apply to Flats *</Label>
+                            <span className="text-xs text-muted-foreground">{selectedFlatIds.length} selected</span>
+                          </div>
+                          <div className="flex flex-wrap gap-2 mb-2">
+                            <Button type="button" variant="outline" size="sm" onClick={selectAllFlats}>Select all</Button>
+                            <Button type="button" variant="outline" size="sm" onClick={clearAllFlats}>Clear</Button>
+                          </div>
+                          <div className="flex gap-2 mb-2">
+                            <select
+                              className="h-8 w-full rounded-md border border-input bg-background px-2 text-sm"
+                              defaultValue=""
+                              onChange={(e) => {
+                                const fid = Number(e.target.value);
+                                if (!fid) return;
+                                setSelectedFlatIds((prev) => Array.from(new Set([...prev, ...flats.filter((f) => Number(f.floor_id) === fid).map((f) => f.id)])));
+                                e.target.value = '';
+                              }}
+                            >
+                              <option value="">Select by floor...</option>
+                              {Array.from(new Map(flats.filter((f) => f.floor_id).map((f) => [f.floor_id, f.floor?.name || `Floor #${f.floor_id}`])).entries()).map(([id, name]) => (
+                                <option key={id} value={id}>{name}</option>
+                              ))}
+                            </select>
+                          </div>
+                          <div className="flex gap-2 mb-2">
+                            <Input
+                              value={flatPattern}
+                              onChange={(e) => setFlatPattern(e.target.value)}
+                              placeholder="Flat no. ends with (e.g. 01)"
+                              className="h-8"
+                            />
+                            <Button type="button" variant="outline" size="sm" onClick={selectFlatsByPattern}>Select matching</Button>
+                          </div>
+                          <div className="max-h-40 overflow-auto border rounded-md p-2 space-y-1 bg-background">
+                            {flats.length === 0 ? (
+                              <p className="text-xs text-amber-600">No flats found for this building. Add flats in the building first.</p>
+                            ) : flats.map((f) => (
+                              <label key={f.id} className="flex items-center gap-2 text-sm cursor-pointer">
+                                <input
+                                  type="checkbox"
+                                  checked={selectedFlatIds.includes(f.id)}
+                                  onChange={() => toggleFlatSelection(f.id)}
+                                />
+                                <span>{flatLabel(f)}</span>
+                              </label>
+                            ))}
+                          </div>
+                          <p className="text-xs text-muted-foreground mt-1">Tip: for 101/201/301, enter <span className="font-medium">01</span> and click “Select matching”.</p>
+                        </div>
+
+                        <div className="space-y-2">
+                          <Label>Room Templates</Label>
+                          <label className="flex items-center gap-2 text-sm">
+                            <input type="checkbox" checked={roomTemplate.hall} onChange={(e) => setRoomTemplate((p) => ({ ...p, hall: e.target.checked }))} />
+                            <span>Hall</span>
+                          </label>
+                          <label className="flex items-center gap-2 text-sm">
+                            <input type="checkbox" checked={roomTemplate.kitchen} onChange={(e) => setRoomTemplate((p) => ({ ...p, kitchen: e.target.checked }))} />
+                            <span>Kitchen</span>
+                          </label>
+                          <div className="flex items-center gap-3 text-sm">
+                            <span className="min-w-[70px]">Bedrooms</span>
+                            <Input
+                              type="number"
+                              min="0"
+                              max="20"
+                              value={roomTemplate.bedroomCount}
+                              onChange={(e) => setRoomTemplate((p) => ({ ...p, bedroomCount: e.target.value }))}
+                              className="w-24 h-8"
+                            />
+                            <span className="text-xs text-muted-foreground">Creates Bedroom 1..N</span>
+                          </div>
+                          <label className="flex items-center gap-2 text-sm">
+                            <input type="checkbox" checked={roomTemplate.storeRoom} onChange={(e) => setRoomTemplate((p) => ({ ...p, storeRoom: e.target.checked }))} />
+                            <span>Store Room</span>
+                          </label>
+                        </div>
+
+                        <div className="space-y-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <Label>Other Rooms (custom)</Label>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              onClick={() => setRoomTemplate((p) => ({ ...p, otherRooms: [...(p.otherRooms || []), ''] }))}
+                            >
+                              + Add another
+                            </Button>
+                          </div>
+                          {(roomTemplate.otherRooms || ['']).map((val, idx) => (
+                            <div key={idx} className="flex gap-2">
+                              <Input
+                                value={val}
+                                onChange={(e) => {
+                                  const v = e.target.value;
+                                  setRoomTemplate((p) => {
+                                    const next = [...(p.otherRooms || [''])];
+                                    next[idx] = v;
+                                    return { ...p, otherRooms: next };
+                                  });
+                                }}
+                                placeholder="e.g. Pooja Room, Study Room"
+                              />
+                              {(roomTemplate.otherRooms || []).length > 1 && (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  onClick={() => setRoomTemplate((p) => {
+                                    const next = (p.otherRooms || []).filter((_, i) => i !== idx);
+                                    return { ...p, otherRooms: next.length ? next : [''] };
+                                  })}
+                                >
+                                  Remove
+                                </Button>
+                              )}
+                            </div>
+                          ))}
+                          <p className="text-xs text-muted-foreground">One custom room name per field. Use “Add another” for multiple custom rooms.</p>
+                        </div>
+
+                        <p className="text-xs text-muted-foreground">
+                          Duplicates are skipped by room name per flat. Existing bedroom numbers are kept; missing bedroom numbers are added.
+                        </p>
+                        <div className="flex gap-2">
+                          <Button type="submit" disabled={savingRoom || flats.length === 0}>
+                            {savingRoom ? 'Creating...' : 'Create Rooms'}
+                          </Button>
+                          <Button type="button" variant="outline" onClick={resetTemplate}>Reset</Button>
+                        </div>
+                      </>
+                    )}
                   </form>
 
                   <div className="mt-6">

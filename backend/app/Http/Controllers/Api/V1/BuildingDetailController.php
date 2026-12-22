@@ -551,6 +551,70 @@ class BuildingDetailController extends Controller
         return $this->success('Room created', ['room' => $room], [], 201);
     }
 
+    public function storeRoomsBulk(Request $request, Building $building): JsonResponse
+    {
+        $this->authorize('buildings.update');
+
+        $validated = $request->validate([
+            'flat_ids' => ['required', 'array', 'min:1'],
+            'flat_ids.*' => ['integer', 'distinct', 'exists:building_flats,id'],
+            'rooms' => ['required', 'array', 'min:1'],
+            'rooms.*.name' => ['required', 'string', 'max:255'],
+            'rooms.*.notes' => ['nullable', 'string'],
+        ]);
+
+        $flats = $building->flats()->with(['floor', 'wing'])->whereIn('id', $validated['flat_ids'])->get()->keyBy('id');
+        if ($flats->count() !== count($validated['flat_ids'])) {
+            return $this->error('One or more selected flats do not belong to this building.', [], 422);
+        }
+
+        $created = 0;
+        $skipped = 0;
+        $createdRooms = [];
+
+        foreach ($validated['flat_ids'] as $flatId) {
+            $flat = $flats->get($flatId);
+            if (!$flat) continue;
+
+            $existingNames = $building->rooms()
+                ->where('flat_id', $flat->id)
+                ->pluck('name')
+                ->map(fn ($n) => mb_strtolower(trim((string) $n)))
+                ->filter()
+                ->unique()
+                ->values()
+                ->all();
+            $existingLookup = array_fill_keys($existingNames, true);
+
+            foreach ($validated['rooms'] as $roomInput) {
+                $name = trim((string) ($roomInput['name'] ?? ''));
+                if ($name === '') continue;
+                $key = mb_strtolower($name);
+                if (isset($existingLookup[$key])) {
+                    $skipped++;
+                    continue;
+                }
+
+                $room = $building->rooms()->create([
+                    'flat_id' => $flat->id,
+                    'floor_id' => $flat->floor_id,
+                    'wing_id' => $flat->wing_id,
+                    'name' => $name,
+                    'notes' => $roomInput['notes'] ?? null,
+                ]);
+                $existingLookup[$key] = true;
+                $created++;
+                $createdRooms[] = $room;
+            }
+        }
+
+        $message = "Rooms created: {$created}. Skipped duplicates: {$skipped}.";
+        return $this->success($message, [
+            'created_count' => $created,
+            'skipped_count' => $skipped,
+        ], [], 201);
+    }
+
     public function updateRoom(Request $request, Building $building, BuildingRoom $room): JsonResponse
     {
         $this->authorize('buildings.update');

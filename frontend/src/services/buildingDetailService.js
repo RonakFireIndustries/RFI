@@ -49,6 +49,7 @@ export const buildingDetailService = {
   // Rooms & room components (all buildings)
   getRooms: async (buildingId) => unwrapList((await api.get(`/buildings/${buildingId}/rooms`)).data),
   createRoom: async (buildingId, payload) => unwrapItem((await api.post(`/buildings/${buildingId}/rooms`, payload)).data),
+  createRoomsBulk: async (buildingId, payload) => unwrapItem((await api.post(`/buildings/${buildingId}/rooms/bulk`, payload)).data),
   updateRoom: async (buildingId, roomId, payload) => unwrapItem((await api.put(`/buildings/${buildingId}/rooms/${roomId}`, payload)).data),
   removeRoom: async (buildingId, roomId) => api.delete(`/buildings/${buildingId}/rooms/${roomId}`),
 

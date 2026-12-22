@@ -468,6 +468,7 @@ Route::prefix('v1')->group(function () {
     // Building Rooms & Components (designer/admin) - available for all buildings
     Route::get('/buildings/{building}/rooms', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'rooms']);
     Route::post('/buildings/{building}/rooms', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'storeRoom']);
+    Route::post('/buildings/{building}/rooms/bulk', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'storeRoomsBulk']);
     Route::put('/buildings/{building}/rooms/{room}', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'updateRoom']);
     Route::delete('/buildings/{building}/rooms/{room}', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'destroyRoom']);
     Route::get('/buildings/{building}/room-products', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'roomProducts']);
