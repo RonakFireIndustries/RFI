@@ -50,9 +50,26 @@ const flatDisplayName = (flat) => {
   return flat.name || flat.flat_number || `Flat #${flat.id}`;
 };
 
-const floorNameOf = (flat) => flat?.floor?.name || 'Unassigned Floor';
+const flatLabelWithFloor = (flat) => {
+  if (!flat) return 'Unassigned Flat';
+  const wing = flat.wing?.name ? `${flat.wing.name} - ` : '';
+  const floor = flat.floor?.name || 'Unassigned Floor';
+  return `${wing}${floor} / ${flatDisplayName(flat)}`;
+};
 
-const flatFloorIdOf = (flat) => flat?.floor_id ?? flat?.floor?.id ?? 'none';
+const wingNameOf = (flatOrRoom) => flatOrRoom?.wing?.name || flatOrRoom?.flat?.wing?.name || '';
+
+const floorNameOf = (flat) => {
+  const wing = flat?.wing?.name;
+  const floor = flat?.floor?.name || 'Unassigned Floor';
+  return wing ? `${wing} - ${floor}` : floor;
+};
+
+const flatFloorIdOf = (flat) => {
+  const wingId = flat?.wing_id ?? flat?.wing?.id ?? 'none';
+  const floorId = flat?.floor_id ?? flat?.floor?.id ?? 'none';
+  return `${wingId}|${floorId}`;
+};
 
 const flatNumberKey = (flat) => {
   const raw = String(flat?.flat_number || flat?.name || `flat-${flat?.id ?? ''}`).trim();
@@ -61,8 +78,16 @@ const flatNumberKey = (flat) => {
   return raw.toLowerCase();
 };
 
-const roomFloorKey = (room) => room?.flat?.floor_id ?? room?.floor_id ?? 'none';
-const roomFloorLabel = (room) => room?.flat?.floor?.name || room?.floor?.name || 'Unassigned Floor';
+const roomFloorKey = (room) => {
+  const wingId = room?.flat?.wing_id ?? room?.wing_id ?? room?.wing?.id ?? 'none';
+  const floorId = room?.flat?.floor_id ?? room?.floor_id ?? room?.floor?.id ?? 'none';
+  return `${wingId}|${floorId}`;
+};
+const roomFloorLabel = (room) => {
+  const wing = room?.flat?.wing?.name || room?.wing?.name;
+  const floor = room?.flat?.floor?.name || room?.floor?.name || 'Unassigned Floor';
+  return wing ? `${wing} - ${floor}` : floor;
+};
 
 export default function RoomComponents() {
   const { user, roles, permissions } = useAuthStore();
@@ -920,7 +945,7 @@ export default function RoomComponents() {
 
               {selectedFlats.length > 0 && (
                 <p className="text-xs text-muted-foreground">
-                  Selected: {selectedFlats.length} flat(s) — {selectedFlats.map(flatDisplayName).join(', ')}
+                  Selected: {selectedFlats.length} flat(s) — {selectedFlats.map((f) => flatLabelWithFloor(f)).join(', ')}
                 </p>
               )}
             </CardContent>
@@ -995,7 +1020,7 @@ export default function RoomComponents() {
                       <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
                         {scopedRooms.map((r) => (
                           <span key={r.id} className="inline-flex items-center gap-1 rounded border bg-muted/20 px-2 py-0.5 text-xs">
-                            {r.name} <span className="text-muted-foreground">({flatDisplayName(r.flat)} / {roomFloorLabel(r)})</span>
+                            {r.name} <span className="text-muted-foreground">({roomFloorLabel(r)} / {flatDisplayName(r.flat)})</span>
                             <button type="button" title="Delete room" onClick={() => removeRoom(r)} className="text-red-500">
                               <Trash2 className="w-3 h-3" />
                             </button>
