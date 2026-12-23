@@ -129,6 +129,7 @@ export default function RoomComponents() {
   const [roomPage, setRoomPage] = useState(1);
   const [activeRoomId, setActiveRoomId] = useState('');
   const [entryProductId, setEntryProductId] = useState(null);
+  const [entryUnitId, setEntryUnitId] = useState('');
   const [entryQuantity, setEntryQuantity] = useState('1');
   const [entryNotes, setEntryNotes] = useState('');
   const [savingComponent, setSavingComponent] = useState(false);
@@ -220,6 +221,7 @@ export default function RoomComponents() {
     setRoomPage(1);
     setActiveRoomId('');
     setEntryProductId(null);
+    setEntryUnitId('');
     setEntryQuantity('1');
     setEntryNotes('');
     setVerifyDrafts({});
@@ -398,6 +400,7 @@ export default function RoomComponents() {
   );
 
   const defaultUnitId = selectedProduct?.unit_id ?? selectedProduct?.unit?.id ?? null;
+  const effectiveUnitId = entryUnitId !== '' ? entryUnitId : (defaultUnitId ?? '');
 
   // Reload helper
   const reload = async () => {
@@ -531,11 +534,12 @@ export default function RoomComponents() {
         room_id: Number(activeRoom.id),
         product_id: Number(entryProductId),
         quantity: Number(entryQuantity),
-        unit_id: defaultUnitId,
+        unit_id: effectiveUnitId ? Number(effectiveUnitId) : null,
         notes: entryNotes || null,
       });
       await reload();
       setEntryProductId(null);
+      setEntryUnitId('');
       setEntryQuantity('1');
       setEntryNotes('');
       if (advance && nextRoomOnSameFloor) {
@@ -1201,7 +1205,11 @@ export default function RoomComponents() {
                           <ProductSearchField
                             products={products}
                             value={entryProductId}
-                            onSelect={(p) => setEntryProductId(p?.id ?? null)}
+                            onSelect={(p) => {
+                              setEntryProductId(p?.id ?? null);
+                              const nextUnitId = p?.unit_id ?? p?.unit?.id ?? '';
+                              setEntryUnitId(nextUnitId === '' || nextUnitId === null ? '' : String(nextUnitId));
+                            }}
                           />
                         </div>
                         <div className="md:col-span-2">
@@ -1216,11 +1224,16 @@ export default function RoomComponents() {
                         </div>
                         <div className="md:col-span-2">
                           <Label>Unit</Label>
-                          <Input
-                            value={selectedProduct?.unit?.name || units.find((u) => String(u.id) === String(defaultUnitId))?.name || '-'}
-                            readOnly
-                            className="bg-muted"
-                          />
+                          <select
+                            className="mt-1 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                            value={String(effectiveUnitId ?? '')}
+                            onChange={(e) => setEntryUnitId(e.target.value)}
+                          >
+                            <option value="">-- Unit --</option>
+                            {units.map((u) => (
+                              <option key={u.id} value={String(u.id)}>{u.name}{u.short_code ? ` (${u.short_code})` : ''}</option>
+                            ))}
+                          </select>
                         </div>
                         <div className="md:col-span-2">
                           <Label>Notes</Label>
