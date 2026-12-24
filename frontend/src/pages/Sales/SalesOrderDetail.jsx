@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Eye, Loader2, FileText, Printer, CheckCircle, XCircle, Truck, X, Banknote } from 'lucide-react';
+import { ArrowLeft, Eye, Loader2, FileText, Printer, CheckCircle, XCircle, Truck, X, Banknote, Pencil } from 'lucide-react';
 import api from '../../services/api';
 import { useAuthStore } from '../../store/authStore';
 import { usePriceVisibility } from '../../hooks/usePriceVisibility';
 import LegacyDocumentsNotice from '../../components/LegacyDocumentsNotice';
-import { LEGACY_DOCUMENTS_READONLY } from '../../config/legacyDocuments';
+import { LEGACY_SALES_ORDERS_READONLY } from '../../config/legacyDocuments';
 
 export default function SalesOrderDetail() {
   const { id } = useParams();
@@ -195,7 +195,7 @@ export default function SalesOrderDetail() {
 
   return (
     <div className="max-w-5xl mx-auto pb-10">
-      {LEGACY_DOCUMENTS_READONLY && (
+      {LEGACY_SALES_ORDERS_READONLY && (
         <div className="mb-6">
           <LegacyDocumentsNotice
             title="Sales orders are read-only"
@@ -218,7 +218,12 @@ export default function SalesOrderDetail() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          {!LEGACY_DOCUMENTS_READONLY && (order.status === 'Pending Approval' || order.status === 'Pending') && (
+          {!LEGACY_SALES_ORDERS_READONLY && order.status === 'Pending' && (
+            <button onClick={() => navigate(`/dashboard/sales?edit=${order.id}`)} className="inline-flex items-center px-3 py-2 text-sm font-medium text-blue-700 bg-blue-50 border border-blue-200 rounded-lg hover:bg-blue-100">
+              <Pencil className="w-4 h-4 mr-1.5" /> Edit
+            </button>
+          )}
+          {!LEGACY_SALES_ORDERS_READONLY && (order.status === 'Pending Approval' || order.status === 'Pending') && (
             <>
               <button onClick={handleApprove} disabled={acting} className="inline-flex items-center px-3 py-2 text-sm font-medium text-white bg-green-600 rounded-lg hover:bg-green-700 disabled:opacity-50">
                 <CheckCircle className="w-4 h-4 mr-1.5" /> {acting ? 'Working...' : 'Approve'}
@@ -228,12 +233,12 @@ export default function SalesOrderDetail() {
               </button>
             </>
           )}
-          {!LEGACY_DOCUMENTS_READONLY && ['Approved', 'Partially Delivered'].includes(order.status) && (
+          {!LEGACY_SALES_ORDERS_READONLY && ['Approved', 'Partially Delivered'].includes(order.status) && (
             <button onClick={openDeliverModal} className="inline-flex items-center px-3 py-2 text-sm font-medium text-white bg-blue-600 rounded-lg hover:bg-blue-700">
               <Truck className="w-4 h-4 mr-1.5" /> Deliver Order
             </button>
           )}
-          {!LEGACY_DOCUMENTS_READONLY && canPay && (
+          {!LEGACY_SALES_ORDERS_READONLY && canPay && (
             <button onClick={openPayModal} className="inline-flex items-center px-3 py-2 text-sm font-medium text-white bg-emerald-600 rounded-lg hover:bg-emerald-700">
               <Banknote className="w-4 h-4 mr-1.5" /> Record Payment
             </button>
@@ -382,7 +387,7 @@ export default function SalesOrderDetail() {
         </div>
       </div>
 
-      {!LEGACY_DOCUMENTS_READONLY && deliverOpen && (
+      {!LEGACY_SALES_ORDERS_READONLY && deliverOpen && (
         <div className="fixed inset-0 bg-gray-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
             <div className="px-6 py-4 border-b border-gray-200 flex justify-between items-center">
@@ -445,7 +450,7 @@ export default function SalesOrderDetail() {
         </div>
       )}
 
-      {!LEGACY_DOCUMENTS_READONLY && payOpen && (
+      {!LEGACY_SALES_ORDERS_READONLY && payOpen && (
         <div className="fixed inset-0 bg-gray-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-xl shadow-2xl w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
             <div className="px-6 py-4 border-b border-gray-200 flex justify-between items-center">

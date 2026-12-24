@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -212,7 +212,7 @@ Route::prefix('v1')->group(function () {
     Route::post('/stock/requests/{stockRequest}/issue', [StockRequestController::class, 'issue']);
     Route::post('/stock/requests/{stockRequest}/receive', [StockRequestController::class, 'receive']);
 
-    // Product Stock (wildcard {stock} — keep at end)
+    // Product Stock (wildcard {stock} â€” keep at end)
     Route::get('/stock/by-product/{product}', [ProductStockController::class, 'byProduct']);
     Route::get('/stock/by-location/{locationType}/{locationId}', [ProductStockController::class, 'byLocation']);
     Route::get('/stock', [ProductStockController::class, 'index']);
@@ -221,23 +221,17 @@ Route::prefix('v1')->group(function () {
     // CRM & Sales
     // Purchases Management
     Route::name('purchases.')->group(function () {
-        /*
-         * Retired (slice 8). Purchase orders were re-keyed as purchase vouchers,
-         * so every write is closed while `index` / `show` stay available for the
-         * historic records still reachable by URL.
-         */
-        Route::middleware(\App\Http\Middleware\BlockLegacyDocumentWrites::class)->group(function () {
-            Route::apiResource('purchases/orders', \App\Http\Controllers\PurchaseOrderController::class);
-            Route::post('purchases/orders/{id}/approve', [\App\Http\Controllers\PurchaseOrderController::class, 'approve'])->name('orders.approve');
-            Route::post('purchases/orders/{id}/reject', [\App\Http\Controllers\PurchaseOrderController::class, 'reject'])->name('orders.reject');
-            Route::post('purchases/orders/{id}/confirm-receipt', [\App\Http\Controllers\PurchaseOrderController::class, 'confirmReceipt'])->name('orders.confirm-receipt');
-        });
+        // Purchase orders (CRUD enabled).
+        Route::apiResource('purchases/orders', \App\Http\Controllers\PurchaseOrderController::class);
+        Route::post('purchases/orders/{id}/approve', [\App\Http\Controllers\PurchaseOrderController::class, 'approve'])->name('orders.approve');
+        Route::post('purchases/orders/{id}/reject', [\App\Http\Controllers\PurchaseOrderController::class, 'reject'])->name('orders.reject');
+        Route::post('purchases/orders/{id}/confirm-receipt', [\App\Http\Controllers\PurchaseOrderController::class, 'confirmReceipt'])->name('orders.confirm-receipt');
 
         Route::apiResource('purchases/grns', \App\Http\Controllers\GoodsReceiptNoteController::class);
         Route::apiResource('purchases/returns', \App\Http\Controllers\PurchaseReturnController::class);
     });
 
-    // Payments — the payments recorded against legacy purchase / sales orders.
+    // Payments â€” the payments recorded against legacy purchase / sales orders.
     // Retired with the documents they settle (slice 8); reads stay open.
     Route::middleware(\App\Http\Middleware\BlockLegacyDocumentWrites::class)->group(function () {
         Route::apiResource('payments', \App\Http\Controllers\PaymentController::class);
@@ -249,20 +243,18 @@ Route::prefix('v1')->group(function () {
 
     // Sales Management
     Route::name('sales.')->group(function () {
-        /* Retired (slice 8) — sales orders are sales vouchers now. */
-        Route::middleware(\App\Http\Middleware\BlockLegacyDocumentWrites::class)->group(function () {
-            Route::apiResource('sales/orders', \App\Http\Controllers\SalesOrderController::class);
-            Route::post('sales/orders/{id}/approve', [\App\Http\Controllers\SalesOrderController::class, 'approve'])->name('orders.approve');
-            Route::post('sales/orders/{id}/reject', [\App\Http\Controllers\SalesOrderController::class, 'reject'])->name('orders.reject');
-            Route::post('sales/orders/{id}/confirm-delivery', [\App\Http\Controllers\SalesOrderController::class, 'confirmDelivery'])->name('orders.confirm-delivery');
-        });
+        // Sales orders (CRUD enabled).
+        Route::apiResource('sales/orders', \App\Http\Controllers\SalesOrderController::class);
+        Route::post('sales/orders/{id}/approve', [\App\Http\Controllers\SalesOrderController::class, 'approve'])->name('orders.approve');
+        Route::post('sales/orders/{id}/reject', [\App\Http\Controllers\SalesOrderController::class, 'reject'])->name('orders.reject');
+        Route::post('sales/orders/{id}/confirm-delivery', [\App\Http\Controllers\SalesOrderController::class, 'confirmDelivery'])->name('orders.confirm-delivery');
 
         Route::apiResource('sales/deliveries', \App\Http\Controllers\DeliveryNoteController::class);
         Route::apiResource('sales/returns', \App\Http\Controllers\SalesReturnController::class);
     });
 
     /*
-     * Retired (slice 8) — invoices are sales vouchers now, so their write
+     * Retired (slice 8) â€” invoices are sales vouchers now, so their write
      * endpoints are closed. `index` / `show` stay open, and so do the pdf /
      * preview / validate / email routes below: sending an existing invoice
      * changes nothing in the books.
@@ -459,7 +451,7 @@ Route::prefix('v1')->group(function () {
     Route::put('/buildings/{building}/flats/{flat}', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'updateFlat']);
     Route::delete('/buildings/{building}/flats/{flat}', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'destroyFlat']);
 
-    // Room (flat) Product Details — available only after conversion to a site
+    // Room (flat) Product Details â€” available only after conversion to a site
     Route::get('/buildings/{building}/flat-products', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'flatProducts']);
     Route::post('/buildings/{building}/flat-products', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'storeFlatProduct']);
     Route::put('/buildings/{building}/flat-products/{flatProduct}', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'updateFlatProduct']);

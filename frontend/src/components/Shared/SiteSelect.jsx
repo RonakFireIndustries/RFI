@@ -1,0 +1,192 @@
+import { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import { createPortal } from 'react-dom';
+import { Plus, Search } from 'lucide-react';
+import api from '../../services/api';
+
+export default function SiteSelect({
+  sites = [],
+  value,
+  onChange,
+  onCreated,
+  placeholder = 'Search or select site...',
+  disabled = false,
+  inputClassName = 'w-full border border-gray-200 rounded-lg p-3 bg-gray-50 focus:bg-white focus:ring-2 focus:ring-ring focus:border-transparent transition-all',
+}) {
+  const [query, setQuery] = useState('');
+  const [open, setOpen] = useState(false);
+  const [pos, setPos] = useState({ top: 0, left: 0, width: 0 });
+  const [creating, setCreating] = useState(false);
+  const [createError, setCreateError] = useState('');
+  const inputRef = useRef(null);
+  const ref = useRef(null);
+  const blurTimeout = useRef(null);
+
+  const selected = useMemo(
+    () => sites.find((s) => String(s.id) === String(value)),
+    [sites, value]
+  );
+
+  useEffect(() => {
+    if (selected) {
+      setQuery(selected.name || '');
+    } else if (!open) {
+      setQuery('');
+    }
+  }, [selected, value]);
+
+  const close = useCallback(() => {
+    setOpen(false);
+    setCreateError('');
+    if (selected) setQuery(selected.name || '');
+    else setQuery('');
+  }, [selected]);
+
+  useEffect(() => {
+    const handleClick = (e) => {
+      if (ref.current && !ref.current.contains(e.target)) close();
+    };
+    document.addEventListener('mousedown', handleClick);
+    return () => document.removeEventListener('mousedown', handleClick);
+  }, [close]);
+
+  const updatePosition = () => {
+    if (inputRef.current) {
+      const rect = inputRef.current.getBoundingClientRect();
+      setPos({ top: rect.bottom + 4, left: rect.left, width: rect.width });
+    }
+  };
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return sites;
+    return sites.filter((s) =>
+      s.name?.toLowerCase().includes(q) ||
+      s.city?.toLowerCase().includes(q) ||
+      s.code?.toLowerCase().includes(q) ||
+      s.client_details?.toLowerCase().includes(q)
+    );
+  }, [sites, query]);
+
+  const exactMatch = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    return sites.some((s) => s.name?.toLowerCase() === q);
+  }, [sites, query]);
+
+  const canCreate = !exactMatch && query.trim().length > 0 && !disabled;
+
+  const commitValue = useCallback((site) => {
+    if (blurTimeout.current) { clearTimeout(blurTimeout.current); blurTimeout.current = null; }
+    onChange(site.id);
+    setQuery(site.name || '');
+    setOpen(false);
+    setCreateError('');
+  }, [onChange]);
+
+  const handleCreate = async () => {
+    const name = query.trim();
+    if (!name || creating) return;
+    setCreating(true);
+    setCreateError('');
+    try {
+      const res = await api.post('/sites', { name, status: 'Active' });
+      const created = res.data?.data?.site || res.data?.site || res.data?.data || res.data;
+      if (onCreated) onCreated(created);
+      onChange(created.id);
+      setQuery(created.name || name);
+      setOpen(false);
+    } catch (err) {
+      const msg = err.response?.data?.message
+        || err.response?.data?.errors?.name?.[0]
+        || 'Failed to create site.';
+      setCreateError(msg);
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const handleBlur = () => {
+    blurTimeout.current = setTimeout(() => {
+      const q = query.trim().toLowerCase();
+      if (!q) {
+        onChange('');
+        setQuery('');
+        setOpen(false);
+        return;
+      }
+      const match = sites.find((s) => s.name?.toLowerCase() === q);
+      if (match) {
+        commitValue(match);
+        return;
+      }
+      if (selected) setQuery(selected.name || '');
+      else setQuery('');
+      setOpen(false);
+    }, 200);
+  };
+
+  useEffect(() => {
+    return () => { if (blurTimeout.current) clearTimeout(blurTimeout.current); };
+  }, []);
+
+  return (
+    <div ref={ref} className="relative">
+      <div className="relative">
+        <Search className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+        <input
+          ref={inputRef}
+          type="text"
+          value={query}
+          disabled={disabled}
+          onChange={(e) => { setQuery(e.target.value); setOpen(true); updatePosition(); setCreateError(''); if (!e.target.value) onChange(''); }}
+          onFocus={() => { setOpen(true); updatePosition(); }}
+          onClick={() => updatePosition()}
+          onBlur={handleBlur}
+          placeholder={placeholder}
+          className={`${inputClassName} pl-9`}
+          autoComplete="off"
+        />
+      </div>
+      {open && createPortal(
+        <div
+          style={{ position: 'fixed', top: pos.top, left: pos.left, width: Math.max(pos.width, 280) }}
+          className="z-[9999] bg-white border border-gray-200 rounded-lg shadow-lg max-h-64 overflow-y-auto"
+        >
+          {filtered.length === 0 && !canCreate ? (
+            <div className="px-3 py-2 text-sm text-gray-400">No sites found.</div>
+          ) : (
+            filtered.map((s) => (
+              <div
+                key={s.id}
+                onMouseDown={() => commitValue(s)}
+                className={`px-3 py-2 text-sm cursor-pointer hover:bg-blue-50 ${
+                  String(s.id) === String(value) ? 'bg-blue-50 font-semibold text-blue-700' : 'text-gray-900'
+                }`}
+              >
+                <div className="font-medium">{s.name}</div>
+                {(s.city || s.code) && (
+                  <div className="text-xs text-gray-500">{[s.code, s.city].filter(Boolean).join(' · ')}</div>
+                )}
+              </div>
+            ))
+          )}
+          {canCreate && (
+            <div
+              onMouseDown={(e) => { e.preventDefault(); handleCreate(); }}
+              className={`px-3 py-2 text-sm cursor-pointer border-t border-gray-100 flex items-center gap-2 ${
+                creating ? 'text-gray-400' : 'text-primary hover:bg-primary/5'
+              }`}
+            >
+              <Plus className="w-4 h-4" />
+              <span>{creating ? 'Creating...' : `Create "${query.trim()}" as new site`}</span>
+            </div>
+          )}
+          {createError && (
+            <div className="px-3 py-2 text-xs text-red-600 border-t border-gray-100 bg-red-50">{createError}</div>
+          )}
+        </div>,
+        document.body
+      )}
+    </div>
+  );
+}

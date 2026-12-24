@@ -4,7 +4,7 @@ import {
   Ruler, GitCompare, Move3D, FileSpreadsheet, FileClock, FileInput, Building2,
   TrendingUp, Target, Bell, BarChart3, PenTool, Flame, LifeBuoy, Wallet,
   BookOpen, ListTree, CalendarRange, ArrowLeftRight, Banknote, Receipt, ScrollText,
-  Landmark, Calculator, PackageCheck, CalendarDays, UserPlus,
+  Landmark, Calculator, PackageCheck, CalendarDays, UserPlus,ShoppingBag
 } from 'lucide-react';
 import { VOUCHER_SHORTCUTS } from './voucherShortcuts';
 
@@ -82,7 +82,9 @@ export const menuCategories = [
       { name: 'Payment', path: '/dashboard/accounting/payment', icon: Banknote, permissions: ['payment-vouchers.view'], keyHint: VOUCHER_KEYS.payment },
       { name: 'Receipt', path: '/dashboard/accounting/receipt', icon: Receipt, permissions: ['receipt-vouchers.view'], keyHint: VOUCHER_KEYS.receipt },
       { name: 'Journal', path: '/dashboard/accounting/journal', icon: ScrollText, permissions: ['journal.view'], keyHint: VOUCHER_KEYS.journal },
+      { name: 'Purchase Orders', path: '/dashboard/purchases', icon: ClipboardList, permissions: ['purchase-orders.view'] },
       { name: 'Purchase', path: '/dashboard/accounting/purchase', icon: ShoppingCart, permissions: ['purchase-vouchers.view'], keyHint: VOUCHER_KEYS.purchase },
+      { name: 'Sales Orders', path: '/dashboard/sales', icon: ShoppingBag, permissions: ['sales-orders.view'] },
       { name: 'Sales', path: '/dashboard/accounting/sales', icon: TrendingUp, permissions: ['sales-vouchers.view'], keyHint: VOUCHER_KEYS.sales },
       { name: 'Credit Note', path: '/dashboard/accounting/credit-note', icon: FileInput, permissions: ['credit-notes.view'], keyHint: VOUCHER_KEYS['credit-note'] },
       { name: 'Debit Note', path: '/dashboard/accounting/debit-note', icon: FileSpreadsheet, permissions: ['debit-notes.view'], keyHint: VOUCHER_KEYS['debit-note'] },

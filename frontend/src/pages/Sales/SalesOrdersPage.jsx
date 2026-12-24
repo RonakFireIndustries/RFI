@@ -1,41 +1,39 @@
-import { useState, useEffect, useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { 
-  Plus, Search, Download, TrendingUp, Clock, AlertCircle, Filter, ChevronDown, Trash2, FileText, CheckCircle, Truck, Package, List, Eye
+  Plus, Search, Download, TrendingUp, Clock, AlertCircle, Filter, ChevronDown, Trash2, FileText, CheckCircle, Truck, Package, List, Eye, Pencil
 } from 'lucide-react';
 import api from '../../services/api';
 import Money from '../../components/Shared/Money';
 import PermissionGate from '../../components/Guards/PermissionGate';
 import { usePriceVisibility } from '../../hooks/usePriceVisibility';
 import ProductSelect from '../../components/Shared/ProductSelect';
-import UnitSelect from '../../components/Shared/UnitSelect';
+import PartyLedgerSelect from '../../components/Shared/PartyLedgerSelect';
+import SiteSelect from '../../components/Shared/SiteSelect';
 import LegacyDocumentsNotice from '../../components/LegacyDocumentsNotice';
-import { LEGACY_DOCUMENTS_READONLY } from '../../config/legacyDocuments';
+import { LEGACY_SALES_ORDERS_READONLY } from '../../config/legacyDocuments';
 
 export default function SalesOrdersPage() {
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
   const { money } = usePriceVisibility();
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [editingOrderId, setEditingOrderId] = useState(null);
   const [customers, setCustomers] = useState([]);
+  const [accountGroups, setAccountGroups] = useState([]);
   const [products, setProducts] = useState([]);
-  const [categories, setCategories] = useState([]);
   const [sites, setSites] = useState([]);
-  const [newOrder, setNewOrder] = useState({ customer_ledger_id: '', site_id: '', gst_type: 'cgst', shipping_cost: 0, other_cost: 0, other_cost_note: '', terms_conditions: '', items: [{ parent_category_id: '', category_id: '', product_id: '', custom_product_name: '', quantity: 1, unit_id: '', base_quantity: 1, unit_price: 0, gst_rate: 18, hsn_code: '' }] });
+  const emptyOrder = { customer_ledger_id: '', site_id: '', gst_type: 'cgst', shipping_cost: 0, other_cost: 0, other_cost_note: '', terms_conditions: '', items: [{ product_id: '', custom_product_name: '', quantity: 1, unit_id: '', base_quantity: 1, unit_price: 0, gst_rate: 18, hsn_code: '' }] };
+  const [newOrder, setNewOrder] = useState(emptyOrder);
   const [activeTab, setActiveTab] = useState('All Orders');
   const [currentPage, setCurrentPage] = useState(1);
   const [saving, setSaving] = useState(false);
   const pageSize = 25;
 
-  const parentCategories = useMemo(
-    () => categories.filter((c) => !c.parent_id).sort((a, b) => a.name.localeCompare(b.name)),
-    [categories]
-  );
 
-  const getSubCategories = (parentId) =>
-    parentId ? categories.filter((c) => c.parent_id && String(c.parent_id) === String(parentId)).sort((a, b) => a.name.localeCompare(b.name)) : [];
 
   useEffect(() => {
     fetchOrders();
@@ -48,17 +46,17 @@ export default function SalesOrdersPage() {
 
   const fetchData = async () => {
     try {
-      const [custRes, prodRes, catRes, siteRes] = await Promise.all([
+      const [custRes, prodRes, siteRes, groupsRes] = await Promise.all([
         api.get('/ledgers?party_type=customer'),
         api.get('/products'),
-        api.get('/categories'),
-        api.get('/sites?per_page=1000')
+        api.get('/sites?per_page=1000'),
+        api.get('/account-groups'),
       ]);
       setCustomers(custRes.data.data || custRes.data);
       setProducts(prodRes.data.data || prodRes.data);
-      setCategories(catRes.data.data || catRes.data);
       const siteData = siteRes.data?.data || siteRes.data;
       setSites(Array.isArray(siteData) ? siteData : (siteData?.sites || []));
+      setAccountGroups(groupsRes.data?.data || groupsRes.data || []);
     } catch (error) {
       console.error("Error fetching data:", error);
     }
@@ -76,6 +74,48 @@ export default function SalesOrdersPage() {
     }
   };
 
+  const openEditOrder = async (order) => {
+    try {
+      const res = await api.get(`/sales/orders/${order.id}`);
+      const so = res.data?.data || res.data;
+      setEditingOrderId(so.id);
+      setNewOrder({
+        customer_ledger_id: so.customer_ledger_id || '',
+        site_id: so.site_id || '',
+        gst_type: so.gst_type || 'cgst',
+        shipping_cost: so.shipping_cost ?? 0,
+        other_cost: so.other_cost ?? 0,
+        other_cost_note: so.other_cost_note || '',
+        terms_conditions: so.terms_conditions || '',
+        notes: so.notes || '',
+        items: (so.items || []).map((item) => {
+          const product = item.product || products.find((p) => p.id === item.product_id);
+          return {
+            product_id: item.product_id || '',
+            custom_product_name: item.custom_product_name || '',
+            quantity: item.quantity ?? 1,
+            unit_id: item.unit_id || '',
+            base_quantity: item.base_quantity ?? item.quantity ?? 1,
+            unit_price: item.unit_price ?? 0,
+            gst_rate: item.gst_rate ?? 0,
+            hsn_code: item.hsn_code || '',
+          };
+        }),
+      });
+      setIsModalOpen(true);
+    } catch (error) {
+      console.error('Error loading sales order for edit:', error);
+      alert('Failed to load sales order for editing.');
+    }
+  };
+
+  useEffect(() => {
+    const editId = searchParams.get('edit');
+    if (!editId) return;
+    openEditOrder({ id: editId });
+    setSearchParams({}, { replace: true });
+  }, [searchParams]);
+
   const handleCreateSO = async (e, status = 'Pending Approval') => {
     if (e) e.preventDefault();
 
@@ -91,13 +131,18 @@ export default function SalesOrdersPage() {
     if (saving) return;
     setSaving(true);
     try {
-      await api.post('/sales/orders', { ...newOrder, status });
+      if (editingOrderId) {
+        await api.put(`/sales/orders/${editingOrderId}`, { ...newOrder });
+      } else {
+        await api.post('/sales/orders', { ...newOrder, status });
+      }
       setIsModalOpen(false);
+      setEditingOrderId(null);
       fetchOrders();
-      setNewOrder({ customer_ledger_id: '', site_id: '', gst_type: 'cgst', shipping_cost: '0', other_cost: 0, other_cost_note: '', terms_conditions: '', items: [{ parent_category_id: '', category_id: '', product_id: '', custom_product_name: '', quantity: 1, unit_price: 0, gst_rate: 18, hsn_code: '' }] });
+      setNewOrder(emptyOrder);
     } catch (error) {
-      console.error("Error creating SO:", error);
-      const msg = error.response?.data?.message || "Failed to create Sales Order.";
+      console.error("Error saving SO:", error);
+      const msg = error.response?.data?.message || (editingOrderId ? "Failed to update Sales Order." : "Failed to create Sales Order.");
       alert(msg);
     } finally {
       setSaving(false);
@@ -261,10 +306,10 @@ export default function SalesOrdersPage() {
             <Download className="w-4 h-4 mr-2" />
             Export
           </button>
-          {!LEGACY_DOCUMENTS_READONLY && (
+          {!LEGACY_SALES_ORDERS_READONLY && (
             <PermissionGate module="sales-orders" action="create" subject="sales orders">
               <button
-                onClick={() => setIsModalOpen(true)}
+                onClick={() => { setEditingOrderId(null); setNewOrder(emptyOrder); setIsModalOpen(true); }}
                 className="inline-flex items-center px-4 py-2 bg-primary hover:bg-primary/90 text-white text-sm font-medium rounded-lg transition-colors shadow-sm"
               >
                 <Plus className="w-4 h-4 mr-2" />
@@ -275,7 +320,7 @@ export default function SalesOrdersPage() {
         </div>
       </div>
 
-      {LEGACY_DOCUMENTS_READONLY && (
+      {LEGACY_SALES_ORDERS_READONLY && (
         <LegacyDocumentsNotice
           title="Sales orders are read-only"
           creationHref="/dashboard/accounting/sales"
@@ -429,7 +474,17 @@ export default function SalesOrdersPage() {
                       >
                         <Eye className="w-5 h-5" />
                       </button>
-                      {!LEGACY_DOCUMENTS_READONLY && order.status === 'Pending Approval' && (
+                      {!LEGACY_SALES_ORDERS_READONLY && order.status === 'Pending' && (
+                        <button
+                          onClick={() => openEditOrder(order)}
+                          disabled={saving}
+                          className="text-blue-600 hover:text-blue-800 mr-3 disabled:opacity-50 disabled:cursor-not-allowed"
+                          title="Edit Order"
+                        >
+                          <Pencil className="w-5 h-5" />
+                        </button>
+                      )}
+                      {!LEGACY_SALES_ORDERS_READONLY && order.status === 'Pending Approval' && (
                         <>
                           <button 
                             onClick={() => approveOrder(order.id)}
@@ -447,7 +502,7 @@ export default function SalesOrdersPage() {
                           </button>
                         </>
                       )}
-                      {!LEGACY_DOCUMENTS_READONLY && (
+                      {!LEGACY_SALES_ORDERS_READONLY && (
                         <button 
                           onClick={() => deleteOrder(order.id)}
                           disabled={saving}
@@ -506,26 +561,26 @@ export default function SalesOrdersPage() {
       {/* Main Table Area Ends */}
 
       {/* Massive Modal for Create SO */}
-      {!LEGACY_DOCUMENTS_READONLY && isModalOpen && (
+      {!LEGACY_SALES_ORDERS_READONLY && isModalOpen && (
         <div className="fixed inset-0 bg-gray-900/40 backdrop-blur-sm flex items-center justify-center z-50 p-4 sm:p-6">
           <div className="bg-gray-50 rounded-xl shadow-2xl w-full max-w-[90rem] h-[95vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
             {/* Modal Header */}
             <div className="bg-white px-6 py-4 border-b border-gray-200 flex justify-between items-center">
               <div className="flex items-center text-sm font-semibold text-gray-500 uppercase tracking-wider">
-                <button onClick={() => setIsModalOpen(false)} className="text-primary hover:underline mr-2">&larr; SALES ORDERS</button>
-                / NEW
+                <button onClick={() => { setIsModalOpen(false); setEditingOrderId(null); setNewOrder(emptyOrder); }} className="text-primary hover:underline mr-2">&larr; SALES ORDERS</button>
+                / {editingOrderId ? 'EDIT' : 'NEW'}
               </div>
               <div className="flex items-center space-x-3">
                 <span className="px-3 py-1 bg-gray-100 text-gray-600 rounded-full text-xs font-bold tracking-widest border border-gray-200">
                   <span className="w-1.5 h-1.5 bg-gray-400 rounded-full inline-block mr-1.5"></span>
-                  DRAFT
+                  {editingOrderId ? 'EDITING' : 'DRAFT'}
                 </span>
-                <button 
+                <button
                   onClick={handleCreateSO}
                   disabled={saving}
                   className="inline-flex items-center px-6 py-2 bg-primary hover:bg-primary/90 text-white text-sm font-bold rounded-lg shadow-sm transition-colors disabled:bg-gray-300 disabled:cursor-not-allowed"
                 >
-                  {saving ? 'Submitting...' : 'Submit for Approval'}
+                  {saving ? 'Saving...' : (editingOrderId ? 'Update Order' : 'Submit for Approval')}
                 </button>
               </div>
             </div>
@@ -536,7 +591,7 @@ export default function SalesOrdersPage() {
                 
                 {/* Left Column */}
                 <div className="flex-1 space-y-6">
-                  <h1 className="text-3xl font-bold text-gray-900">Create Sales Order</h1>
+                  <h1 className="text-3xl font-bold text-gray-900">{editingOrderId ? 'Edit Sales Order' : 'Create Sales Order'}</h1>
                   
                   {/* Customer Details Card */}
                   <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
@@ -547,15 +602,15 @@ export default function SalesOrdersPage() {
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                       <div>
                         <label className="block text-sm font-medium text-gray-600 mb-1">Select Customer</label>
-                        <select 
-                          className="w-full border border-gray-200 rounded-lg p-3 bg-gray-50 focus:bg-white focus:ring-2 focus:ring-ring focus:border-transparent transition-all"
+                        <PartyLedgerSelect
+                          ledgers={customers}
                           value={newOrder.customer_ledger_id}
-                          onChange={(e) => setNewOrder({...newOrder, customer_ledger_id: e.target.value})}
-                          required
-                        >
-                          <option value="">Select Customer...</option>
-                          {customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                        </select>
+                          onChange={(id) => setNewOrder({ ...newOrder, customer_ledger_id: id })}
+                          partyType="customer"
+                          accountGroups={accountGroups}
+                          onCreated={(ledger) => setCustomers((prev) => [...prev, ledger].sort((a, b) => (a.name || '').localeCompare(b.name || '')))}
+                          placeholder="Search or create customer..."
+                        />
                       </div>
                       <div>
                         <label className="block text-sm font-medium text-gray-600 mb-1">Order Date</label>
@@ -596,14 +651,13 @@ export default function SalesOrdersPage() {
                       </div>
                       <div>
                         <label className="block text-sm font-medium text-gray-600 mb-1">Drop-off Site</label>
-                        <select
-                          className="w-full border border-gray-200 rounded-lg p-3 bg-gray-50 focus:bg-white focus:ring-2 focus:ring-ring focus:border-transparent transition-all"
+                        <SiteSelect
+                          sites={sites}
                           value={newOrder.site_id}
-                          onChange={(e) => setNewOrder({...newOrder, site_id: e.target.value})}
-                        >
-                          <option value="">Select Drop-off Site</option>
-                          {sites.map(s => <option key={s.id} value={s.id}>{s.name}{s.city ? ` (${s.city})` : ''}</option>)}
-                        </select>
+                          onChange={(id) => setNewOrder({ ...newOrder, site_id: id })}
+                          onCreated={(site) => setSites((prev) => [...prev, site].sort((a, b) => (a.name || '').localeCompare(b.name || '')))}
+                          placeholder="Search or create site..."
+                        />
                       </div>
                       <div>
                         <label className="block text-sm font-medium text-gray-600 mb-1">Other Cost (₹)</label>
@@ -638,7 +692,7 @@ export default function SalesOrdersPage() {
                       </h2>
                       <button 
                         type="button"
-                        onClick={() => setNewOrder({...newOrder, items: [...newOrder.items, { parent_category_id: '', category_id: '', product_id: '', custom_product_name: '', quantity: 1, unit_price: 0, gst_rate: 18, hsn_code: '' }]})}
+                        onClick={() => setNewOrder({...newOrder, items: [...newOrder.items, { product_id: '', custom_product_name: '', quantity: 1, unit_id: '', base_quantity: 1, unit_price: 0, gst_rate: 18, hsn_code: '' }]})}
                         className="flex items-center text-primary font-semibold text-sm hover:text-primary"
                       >
                         <Plus className="w-4 h-4 mr-1" /> Add New Product
@@ -649,8 +703,6 @@ export default function SalesOrdersPage() {
                       <table className="w-full text-left border-collapse min-w-max text-xs sm:text-sm">
                         <thead>
                           <tr className="bg-gray-50 border-b border-gray-200 text-xs uppercase tracking-wider text-gray-500 font-bold">
-                            <th className="p-4 w-32">Category</th>
-                            <th className="p-4 w-32">Sub Category</th>
                             <th className="p-4">Product Code / Name</th>
                             <th className="p-4 w-24 text-center">Quantity</th>
                             <th className="p-4 w-28 text-right">Unit Price</th>
@@ -666,41 +718,8 @@ export default function SalesOrdersPage() {
                             return (
                             <tr key={index} className="hover:bg-gray-50/50">
                               <td className="p-4">
-                                <select
-                                  className="w-full bg-transparent border-0 border-b border-gray-200 focus:ring-0 focus:border-primary/30 p-0 pb-1 text-sm"
-                                  value={item.parent_category_id || ''}
-                                  onChange={(e) => {
-                                    const items = [...newOrder.items];
-                                    items[index].parent_category_id = e.target.value;
-                                    items[index].category_id = e.target.value || '';
-                                    items[index].product_id = '';
-                                    items[index].custom_product_name = '';
-                                    setNewOrder({...newOrder, items});
-                                  }}
-                                >
-                                  <option value="">All Categories</option>
-                                  {parentCategories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                                </select>
-                              </td>
-                              <td className="p-4">
-                                <select
-                                  className="w-full bg-transparent border-0 border-b border-gray-200 focus:ring-0 focus:border-primary/30 p-0 pb-1 text-sm"
-                                  value={item.category_id && item.parent_category_id && String(item.category_id) !== String(item.parent_category_id) ? item.category_id : ''}
-                                  onChange={(e) => {
-                                    const items = [...newOrder.items];
-                                    items[index].category_id = e.target.value || item.parent_category_id || '';
-                                    items[index].product_id = '';
-                                    items[index].custom_product_name = '';
-                                    setNewOrder({...newOrder, items});
-                                  }}
-                                >
-                                  <option value="">None</option>
-                                  {getSubCategories(item.parent_category_id).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                                </select>
-                              </td>
-                              <td className="p-4">
                                 <ProductSelect
-                                  products={item.category_id ? products.filter(p => p.category_id == item.category_id) : products}
+                                  products={products}
                                   value={item.product_id || item.custom_product_name}
                                   onChange={(val) => {
                                     const items = [...newOrder.items];
@@ -711,13 +730,11 @@ export default function SalesOrdersPage() {
                                       if (prod) {
                                         items[index].unit_price = parseFloat(prod.selling_price || 0);
                                         items[index].hsn_code = prod.hsn_code || '';
-                                        if (prod.category_id) {
-                                          items[index].category_id = prod.category_id;
-                                          const cat = categories.find(c => c.id === prod.category_id);
-                                          items[index].parent_category_id = cat?.parent_id ? String(cat.parent_id) : String(prod.category_id);
-                                        }
+                                        if (prod.unit_id) items[index].unit_id = prod.unit_id;
                                       }
                                       items[index].custom_product_name = '';
+                                    } else {
+                                      items[index].unit_id = '';
                                     }
                                     setNewOrder({...newOrder, items});
                                   }}
@@ -733,15 +750,16 @@ export default function SalesOrdersPage() {
                                   onChange={(e) => {
                                     const items = [...newOrder.items];
                                     items[index].quantity = parseInt(e.target.value) || 0;
+                                    items[index].base_quantity = parseInt(e.target.value) || 0;
                                     setNewOrder({...newOrder, items});
                                   }}
                                   required
                                 />
-                                <UnitSelect value={item.unit_id} onChange={(unitId) => {
-                                  const items = [...newOrder.items];
-                                  items[index].unit_id = unitId;
-                                  setNewOrder({...newOrder, items});
-                                }} />
+                                {(() => {
+                                  const prod = products.find(p => p.id == item.product_id);
+                                  const unitName = prod?.unit?.abbreviation || prod?.unit?.name || prod?.unit_name || '';
+                                  return unitName ? <div className="text-[11px] text-gray-400 mt-1 text-center">{unitName}</div> : null;
+                                })()}
                               </td>
                               <td className="p-4">
                                 <input
@@ -884,14 +902,16 @@ export default function SalesOrdersPage() {
                       <p>Orders over ₹10,000 require Department Head approval via workflow.</p>
                     </div>
                     
-                    <button 
-                      type="button"
-                      onClick={(e) => handleCreateSO(e, 'Draft')}
-                      disabled={saving}
-                      className="w-full px-4 py-3 bg-white border-2 border-gray-200 text-primary font-bold rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
-                    >
-                      {saving ? 'Saving...' : 'Save as Draft'}
-                    </button>
+                    {!editingOrderId && (
+                      <button
+                        type="button"
+                        onClick={(e) => handleCreateSO(e, 'Draft')}
+                        disabled={saving}
+                        className="w-full px-4 py-3 bg-white border-2 border-gray-200 text-primary font-bold rounded-lg hover:bg-gray-50 transition-colors disabled:opacity-60 disabled:cursor-not-allowed"
+                      >
+                        {saving ? 'Saving...' : 'Save as Draft'}
+                      </button>
+                    )}
                   </div>
                 </div>
               </div>
