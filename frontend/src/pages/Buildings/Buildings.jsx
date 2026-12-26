@@ -7,7 +7,7 @@ import { salesDocumentService } from '../../services/salesDocumentService';
 import MapPicker from '../../components/MapPicker';
 import PermissionGate from '../../components/Guards/PermissionGate';
 import { useSubmitGuard } from '../../hooks/useSubmitGuard';
-import { formatBytes, uploadErrorMessage, findOversizeFile, MAX_UPLOAD_BYTES } from '../../utils/fileUpload';
+import { formatBytes, uploadErrorMessage, findOversizeFile, MAX_UPLOAD_BYTES, DWG_DRAWING_CATEGORIES, isDwgFile } from '../../utils/fileUpload';
 import {
   Plus, Edit, Trash2, Search, MapPin, Building2, Info, X, Compass, Copy,
   Shield, Flame, Hammer, User, Phone, FileText, ChevronDown, ChevronUp, Eye,
@@ -100,7 +100,19 @@ export default function Buildings() {
   const toggleCollapsed = (setter, key) => setter((prev) => ({ ...prev, [key]: !prev[key] }));
   const [convertingId, setConvertingId] = useState(null);
   const [pmcDocs, setPmcDocs] = useState([]);
+  // Queued documents: [{ key, file, description, drawingCategory }].
   const [newPmcFiles, setNewPmcFiles] = useState([]);
+  // Inline "Add document" form state.
+  const [docFile, setDocFile] = useState(null);
+  const [docDescription, setDocDescription] = useState('');
+  const [docDrawingCategory, setDocDrawingCategory] = useState('');
+  const [docFormError, setDocFormError] = useState('');
+  const resetDocForm = () => {
+    setDocFile(null);
+    setDocDescription('');
+    setDocDrawingCategory('');
+    setDocFormError('');
+  };
   // PMC document upload progress: { active, percent, label }.
   const [pmcUpload, setPmcUpload] = useState({ active: false, percent: 0, label: '' });
   const [nocFile, setNocFile] = useState(null);
@@ -349,6 +361,7 @@ export default function Buildings() {
     setFloorsData({});
     setPmcDocs([]);
     setNewPmcFiles([]);
+    resetDocForm();
     setPmcUpload({ active: false, percent: 0, label: '' });
     setNocFile(null);
     setExistingNoc(null);
@@ -400,6 +413,7 @@ export default function Buildings() {
     });
     setFormErrors({});
     setNewPmcFiles([]);
+    resetDocForm();
     setPmcUpload({ active: false, percent: 0, label: '' });
     setNocFile(null);
     setRemoveExistingNoc(false);
@@ -409,7 +423,7 @@ export default function Buildings() {
       const wings = await buildingDetailService.getWings(b.id);
       const floors = await buildingDetailService.getFloors(b.id);
       const flats = await buildingDetailService.getFlats(b.id);
-      const pmcDocuments = await salesDocumentService.list({ building_id: b.id, category: 'PMC Document' });
+      const pmcDocuments = await salesDocumentService.list({ building_id: b.id });
       const existingContacts = await buildingDetailService.getContacts(b.id);
       setPmcDocs(Array.isArray(pmcDocuments) ? pmcDocuments : []);
 
@@ -579,23 +593,24 @@ export default function Buildings() {
       }
       if (buildingId && newPmcFiles.length > 0) {
         for (let i = 0; i < newPmcFiles.length; i += 1) {
-          const file = newPmcFiles[i];
-          setPmcUpload({ active: true, percent: 0, label: `Uploading ${file.name}` });
+          const entry = newPmcFiles[i];
+          const label = entry.description || entry.file.name;
+          setPmcUpload({ active: true, percent: 0, label: `Uploading ${label}` });
           const fd = new FormData();
-          fd.append('file', file);
+          fd.append('file', entry.file);
           fd.append('building_id', buildingId);
-          fd.append('category', 'PMC Document');
-          fd.append('name', file.name);
+          fd.append('category', entry.drawingCategory || 'PMC Document');
+          fd.append('name', label);
           try {
             await salesDocumentService.upload(fd, {
               onProgress: (percent) => {
                 const overall = Math.round(((i + percent / 100) / newPmcFiles.length) * 100);
-                setPmcUpload({ active: true, percent: overall, label: `Uploading ${file.name}` });
+                setPmcUpload({ active: true, percent: overall, label: `Uploading ${label}` });
               },
             });
           } catch (uploadErr) {
-            failedFiles.push(file);
-            uploadFailures.push(`${file.name} — ${uploadErrorMessage(uploadErr)}`);
+            failedFiles.push(entry);
+            uploadFailures.push(`${label} — ${uploadErrorMessage(uploadErr)}`);
           }
         }
       }
@@ -636,13 +651,38 @@ export default function Buildings() {
   };
 
   const handleRemovePmcDoc = async (docId) => {
-    if (!window.confirm('Remove this PMC document?')) return;
+    if (!window.confirm('Remove this document?')) return;
     try {
       await salesDocumentService.remove(docId);
       setPmcDocs((prev) => prev.filter((doc) => doc.id !== docId));
     } catch (err) {
       alert(uploadErrorMessage(err));
     }
+  };
+
+  const handleAddDoc = () => {
+    if (!docFile) { setDocFormError('Choose a file first.'); return; }
+    const oversize = findOversizeFile([docFile]);
+    if (oversize) {
+      setDocFormError(`"${oversize.name}" is ${formatBytes(oversize.size)} — the limit is ${formatBytes(MAX_UPLOAD_BYTES)} per file.`);
+      return;
+    }
+    const description = docDescription.trim();
+    if (!description) { setDocFormError('Type what this document is.'); return; }
+    const drawingCategory = isDwgFile(docFile) ? docDrawingCategory : '';
+    if (isDwgFile(docFile) && !drawingCategory) {
+      setDocFormError('Select a drawing category for the .dwg file.');
+      return;
+    }
+    setNewPmcFiles((prev) => [...prev, {
+      key: `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      file: docFile,
+      description,
+      drawingCategory,
+    }]);
+    setDocFormError('');
+    setFormErrors((prev) => { const { pmc, ...rest } = prev; return rest; });
+    resetDocForm();
   };
 
   /**
@@ -1378,37 +1418,75 @@ export default function Buildings() {
                 </div>
 
                 <div className="mt-4 space-y-3">
-                  <div>
-                    <label className="block text-xs font-semibold text-gray-600 mb-1">PMC Documents</label>
-                    <input
-                      type="file"
-                      multiple
-                      disabled={pmcUpload.active}
-                      onChange={(e) => {
-                        const files = Array.from(e.target.files || []);
-                        e.target.value = '';
-                        if (!files.length) return;
-                        const oversize = findOversizeFile(files);
-                        if (oversize) {
-                          setFormErrors((prev) => ({ ...prev, pmc: `"${oversize.name}" is ${formatBytes(oversize.size)} — the limit is ${formatBytes(MAX_UPLOAD_BYTES)} per file.` }));
-                          return;
-                        }
-                        setFormErrors((prev) => { const { pmc, ...rest } = prev; return rest; });
-                        setNewPmcFiles((prev) => [...prev, ...files]);
-                      }}
-                      className="w-full px-3 py-2 border border-gray-250 rounded-lg text-sm file:mr-3 file:px-3 file:py-1 file:rounded-md file:border-0 file:bg-blue-50 file:text-blue-700 file:text-xs file:font-semibold hover:file:bg-blue-100 disabled:opacity-60"
-                    />
-                    <p className="text-[11px] text-gray-400 mt-1">Attach multiple PMC files (PDF, image or document, up to 500MB each).</p>
-                    {formErrors.pmc && <p className="text-[11px] text-red-600 mt-1">{formErrors.pmc}</p>}
+                  <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg space-y-3">
+                    <p className="text-xs font-bold text-gray-700">Add Document</p>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-600 mb-1">File</label>
+                        <input
+                          type="file"
+                          disabled={pmcUpload.active}
+                          onChange={(e) => {
+                            setDocFile(e.target.files?.[0] || null);
+                            e.target.value = '';
+                            setDocDrawingCategory('');
+                            setDocFormError('');
+                          }}
+                          className="w-full px-3 py-2 border border-gray-250 rounded-lg text-sm file:mr-3 file:px-3 file:py-1 file:rounded-md file:border-0 file:bg-blue-50 file:text-blue-700 file:text-xs file:font-semibold hover:file:bg-blue-100 disabled:opacity-60"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-600 mb-1">What is this document?</label>
+                        <input
+                          type="text"
+                          value={docDescription}
+                          onChange={(e) => { setDocDescription(e.target.value); setDocFormError(''); }}
+                          placeholder="e.g. Typical floor fire fighting plan"
+                          className="w-full px-3 py-2 border border-gray-250 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        />
+                      </div>
+                    </div>
+
+                    {docFile && isDwgFile(docFile) && (
+                      <div>
+                        <label className="block text-xs font-semibold text-gray-600 mb-1">Drawing Category <span className="text-red-500">*</span></label>
+                        <select
+                          value={docDrawingCategory}
+                          onChange={(e) => { setDocDrawingCategory(e.target.value); setDocFormError(''); }}
+                          className="w-full px-3 py-2 border border-gray-250 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        >
+                          <option value="">Select drawing category</option>
+                          {DWG_DRAWING_CATEGORIES.map((category) => (
+                            <option key={category} value={category}>{category}</option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="text-[11px] text-gray-400">Up to {formatBytes(MAX_UPLOAD_BYTES)} per file. For .dwg files, select a drawing category.</p>
+                      <button
+                        type="button"
+                        disabled={pmcUpload.active}
+                        onClick={handleAddDoc}
+                        className="shrink-0 px-3 py-1.5 bg-blue-600 text-white text-xs font-semibold rounded-lg hover:bg-blue-700 disabled:opacity-50"
+                      >
+                        Add Document
+                      </button>
+                    </div>
+                    {docFormError && <p className="text-[11px] text-red-600">{docFormError}</p>}
                   </div>
 
                   {newPmcFiles.length > 0 && (
                     <div className="flex flex-wrap gap-2">
-                      {newPmcFiles.map((file, i) => (
-                        <span key={`${file.name}-${i}`} className="inline-flex items-center gap-1 bg-blue-50 text-blue-700 px-2 py-1 rounded-md text-xs">
-                          <FileText className="w-3 h-3" /> {file.name}
-                          <span className="text-blue-400">({formatBytes(file.size)})</span>
-                          <button type="button" disabled={pmcUpload.active} onClick={() => setNewPmcFiles((prev) => prev.filter((_, idx) => idx !== i))} className="hover:text-blue-900 disabled:opacity-40" title="Remove">
+                      {newPmcFiles.map((entry) => (
+                        <span key={entry.key} className="inline-flex items-center gap-1.5 bg-blue-50 text-blue-700 px-2 py-1 rounded-md text-xs" title={entry.file.name}>
+                          <FileText className="w-3 h-3" /> {entry.description}
+                          {entry.drawingCategory && (
+                            <span className="bg-blue-100 text-blue-800 px-1.5 py-0.5 rounded text-[10px] font-semibold">{entry.drawingCategory}</span>
+                          )}
+                          <span className="text-blue-400">({formatBytes(entry.file.size)})</span>
+                          <button type="button" disabled={pmcUpload.active} onClick={() => setNewPmcFiles((prev) => prev.filter((item) => item.key !== entry.key))} className="hover:text-blue-900 disabled:opacity-40" title="Remove">
                             <X className="w-3 h-3" />
                           </button>
                         </span>
@@ -1430,11 +1508,14 @@ export default function Buildings() {
 
                   {editingBuilding && pmcDocs.length > 0 && (
                     <div className="space-y-1">
-                      <p className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Uploaded PMC Documents</p>
+                      <p className="text-[11px] font-bold text-gray-500 uppercase tracking-wider">Uploaded Documents</p>
                       {pmcDocs.map((doc) => (
                         <div key={doc.id} className="flex items-center justify-between bg-gray-50 border border-gray-100 rounded-lg px-3 py-2">
                           <a href={salesDocumentService.downloadUrl(doc.id)} target="_blank" rel="noreferrer" className="flex items-center gap-2 text-xs text-gray-700 hover:text-blue-600">
                             <FileText className="w-3.5 h-3.5 text-gray-400" /> {doc.name}
+                            {doc.category && doc.category !== 'PMC Document' && (
+                              <span className="bg-gray-200 text-gray-600 px-1.5 py-0.5 rounded text-[10px] font-medium">{doc.category}</span>
+                            )}
                           </a>
                           <button type="button" onClick={() => handleRemovePmcDoc(doc.id)} className="text-red-500 hover:text-red-700" title="Delete document">
                             <Trash2 className="w-3.5 h-3.5" />

@@ -47,3 +47,14 @@ export const uploadErrorMessage = (err) => {
 /** Reject files larger than the documented limit before starting the request. */
 export const findOversizeFile = (files) =>
   Array.from(files || []).find((file) => file.size > MAX_UPLOAD_BYTES) || null;
+
+/** Drawing categories required when a building document is a .dwg file. */
+export const DWG_DRAWING_CATEGORIES = [
+  'Typical Floor',
+  'Each Floor',
+  'Podium',
+  'Terrace Level',
+  'Elevation',
+];
+
+export const isDwgFile = (file) => /\.(dwg)$/i.test(file?.name || '');

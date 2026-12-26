@@ -4,6 +4,7 @@ import {
   Plus, Search, Download, TrendingUp, Clock, AlertCircle, Filter, ChevronDown, Trash2, FileText, CheckCircle, Truck, Package, List, Eye, Pencil
 } from 'lucide-react';
 import api from '../../services/api';
+import { unwrapList } from '../../services/resourceHelpers';
 import Money from '../../components/Shared/Money';
 import PermissionGate from '../../components/Guards/PermissionGate';
 import { usePriceVisibility } from '../../hooks/usePriceVisibility';
@@ -52,11 +53,10 @@ export default function SalesOrdersPage() {
         api.get('/sites?per_page=1000'),
         api.get('/account-groups'),
       ]);
-      setCustomers(custRes.data.data || custRes.data);
-      setProducts(prodRes.data.data || prodRes.data);
-      const siteData = siteRes.data?.data || siteRes.data;
-      setSites(Array.isArray(siteData) ? siteData : (siteData?.sites || []));
-      setAccountGroups(groupsRes.data?.data || groupsRes.data || []);
+      setCustomers(unwrapList(custRes));
+      setProducts(unwrapList(prodRes));
+      setSites(unwrapList(siteRes));
+      setAccountGroups(unwrapList(groupsRes));
     } catch (error) {
       console.error("Error fetching data:", error);
     }
@@ -66,7 +66,7 @@ export default function SalesOrdersPage() {
     setLoading(true);
     try {
       const res = await api.get('/sales/orders');
-      setOrders(res.data);
+      setOrders(unwrapList(res));
     } catch (error) {
       console.error("Error fetching sales orders:", error);
     } finally {

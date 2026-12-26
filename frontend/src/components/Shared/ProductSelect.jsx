@@ -17,7 +17,8 @@ export default function ProductSelect({
   const blurTimeout = useRef(null);
   const isCustom = useRef(false);
 
-  const selected = value && products.find(p => p.id == value);
+  const productList = Array.isArray(products) ? products : [];
+  const selected = value && productList.find(p => p.id == value);
 
   useEffect(() => {
     if (selected) {
@@ -50,13 +51,13 @@ export default function ProductSelect({
   };
 
   const filtered = query
-    ? products.filter(p =>
+    ? productList.filter(p =>
         p.sku?.toLowerCase().includes(query.toLowerCase()) ||
         p.name?.toLowerCase().includes(query.toLowerCase()) ||
         p.product_code?.toLowerCase().includes(query.toLowerCase()) ||
         p.dimension?.toLowerCase().includes(query.toLowerCase())
       )
-    : products;
+    : productList;
 
   const commitValue = useCallback((product) => {
     if (blurTimeout.current) { clearTimeout(blurTimeout.current); blurTimeout.current = null; }
@@ -80,7 +81,7 @@ export default function ProductSelect({
 
   const tryAutoSelect = useCallback(() => {
     if (!query) return;
-    const match = products.find(p =>
+    const match = productList.find(p =>
       p.sku?.toLowerCase() === query.toLowerCase() ||
       p.name?.toLowerCase() === query.toLowerCase() ||
       `${p.sku} - ${p.name}`.toLowerCase() === query.toLowerCase()
@@ -94,7 +95,7 @@ export default function ProductSelect({
       return true;
     }
     return false;
-  }, [query, products, filtered, commitValue]);
+  }, [query, productList, filtered, commitValue]);
 
   const handleBlur = () => {
     blurTimeout.current = setTimeout(() => {

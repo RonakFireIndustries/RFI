@@ -50,6 +50,17 @@ const handleResponse = async (response) => {
   const data = await response.json();
   // If backend uses the standardized wrapper { success, message, data }, unwrap it for callers
   if (data && typeof data === 'object' && Object.prototype.hasOwnProperty.call(data, 'success') && Object.prototype.hasOwnProperty.call(data, 'data')) {
+    // The API can return HTTP 200 with success:false (e.g. expired session).
+    // Treat it as a failure so callers never store an error payload as list data.
+    if (data.success === false) {
+      const error = new Error(data.message || 'API Error');
+      error.response = {
+        status: response.status === 200 ? 401 : response.status,
+        statusText: response.statusText,
+        data,
+      };
+      throw error;
+    }
     return { data: data.data, meta: { success: data.success, message: data.message } };
   }
 

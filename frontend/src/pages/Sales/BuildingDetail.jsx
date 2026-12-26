@@ -7,7 +7,7 @@ import { salesDocumentService } from '../../services/salesDocumentService';
 import api from '../../services/api';
 import Money from '../../components/Shared/Money';
 import { format } from 'date-fns';
-import { formatBytes, uploadErrorMessage, MAX_UPLOAD_BYTES } from '../../utils/fileUpload';
+import { formatBytes, uploadErrorMessage, findOversizeFile, MAX_UPLOAD_BYTES, DWG_DRAWING_CATEGORIES, isDwgFile } from '../../utils/fileUpload';
 
 const TABS = ['Overview', 'Wings', 'Site Visits', 'Follow-ups', 'Opportunities', 'Invoices', 'Fire Systems', 'Contacts', 'AMCs', 'Documents'];
 const FIRE_SYSTEM_TYPES = ['Fire Fighting', 'Fire Alarm', 'Fire Sprinkler', 'Fire Hydrant', 'Fire Extinguisher', 'Emergency Lighting', 'Smoke Detector', 'Stack Parking', 'Stilt Parking', 'Others'];
@@ -40,7 +40,7 @@ const CONTACT_CATEGORY_LABELS = {
   pmc: 'PMC',
   other: 'Other',
 };
-const DOC_CATEGORIES = ['Fire NOC', 'Building Plan', 'NOC Certificate', 'AMC Agreement', 'PMC Document', 'Quotation', 'Invoice', 'Site Photo', 'Other'];
+const DOC_CATEGORIES = ['Fire NOC', 'Building Plan', 'NOC Certificate', 'AMC Agreement', 'PMC Document', 'Quotation', 'Invoice', 'Site Photo', 'Other', ...DWG_DRAWING_CATEGORIES];
 
 export default function BuildingDetail() {
   const { id } = useParams();
@@ -1062,27 +1062,43 @@ function DocumentsTab({ documents, buildingId, reload }) {
   const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [error, setError] = useState(null);
+  const [showForm, setShowForm] = useState(false);
+  const [docFile, setDocFile] = useState(null);
+  const [description, setDescription] = useState('');
+  const [drawingCategory, setDrawingCategory] = useState('');
+
+  const resetForm = () => {
+    setDocFile(null);
+    setDescription('');
+    setDrawingCategory('');
+    setError(null);
+  };
 
   const handleUpload = async (e) => {
-    const file = e.target.files[0];
-    e.target.value = '';
-    if (!file) return;
-
-    if (file.size > MAX_UPLOAD_BYTES) {
-      setError(`"${file.name}" is ${formatBytes(file.size)} — the limit is ${formatBytes(MAX_UPLOAD_BYTES)} per file.`);
+    e.preventDefault();
+    if (!docFile) { setError('Choose a file first.'); return; }
+    const oversize = findOversizeFile([docFile]);
+    if (oversize) {
+      setError(`"${oversize.name}" is ${formatBytes(oversize.size)} — the limit is ${formatBytes(MAX_UPLOAD_BYTES)} per file.`);
       return;
     }
+    const name = description.trim();
+    if (!name) { setError('Type what this document is.'); return; }
+    const isDwg = isDwgFile(docFile);
+    if (isDwg && !drawingCategory) { setError('Select a drawing category for the .dwg file.'); return; }
 
     setError(null);
     setUploading(true);
     setProgress(0);
     const formData = new FormData();
-    formData.append('file', file);
+    formData.append('file', docFile);
     formData.append('building_id', buildingId);
-    formData.append('category', 'Other');
-    formData.append('name', file.name);
+    formData.append('category', isDwg ? drawingCategory : 'Other');
+    formData.append('name', name);
     try {
       await salesDocumentService.upload(formData, { onProgress: setProgress });
+      setShowForm(false);
+      resetForm();
       reload();
     } catch (err) {
       setError(uploadErrorMessage(err));
@@ -1096,12 +1112,71 @@ function DocumentsTab({ documents, buildingId, reload }) {
     <div className="space-y-4">
       <div className="flex justify-between items-center">
         <h2 className="text-lg font-semibold text-gray-900">Documents ({documents.length})</h2>
-        <label className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm ${uploading ? 'bg-red-400 cursor-wait text-white' : 'bg-red-600 text-white cursor-pointer hover:bg-red-700'}`}>
-          {uploading ? <Loader2 className="w-3 h-3 animate-spin" /> : <Plus className="w-3 h-3" />}
-          {uploading ? `Uploading ${progress}%` : 'Upload'}
-          <input type="file" className="hidden" onChange={handleUpload} disabled={uploading} />
-        </label>
+        <button
+          type="button"
+          disabled={uploading}
+          onClick={() => { setShowForm((prev) => !prev); setError(null); }}
+          className="flex items-center gap-2 px-3 py-1.5 rounded-lg text-sm bg-red-600 text-white hover:bg-red-700 disabled:opacity-50"
+        >
+          {showForm ? <X className="w-3 h-3" /> : <Plus className="w-3 h-3" />}
+          {showForm ? 'Close' : 'Add Document'}
+        </button>
       </div>
+
+      {showForm && (
+        <form onSubmit={handleUpload} className="bg-white border rounded-lg p-4 space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1">File</label>
+              <input
+                type="file"
+                disabled={uploading}
+                onChange={(e) => { setDocFile(e.target.files?.[0] || null); setDrawingCategory(''); setError(null); }}
+                className="w-full text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1">What is this document?</label>
+              <input
+                type="text"
+                value={description}
+                onChange={(e) => { setDescription(e.target.value); setError(null); }}
+                placeholder="e.g. Typical floor fire fighting plan"
+                disabled={uploading}
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm focus:outline-none focus:ring-2 focus:ring-red-500"
+              />
+            </div>
+          </div>
+
+          {docFile && isDwgFile(docFile) && (
+            <div>
+              <label className="block text-xs font-semibold text-gray-600 mb-1">Drawing Category <span className="text-red-500">*</span></label>
+              <select
+                value={drawingCategory}
+                onChange={(e) => { setDrawingCategory(e.target.value); setError(null); }}
+                disabled={uploading}
+                className="w-full px-3 py-2 border border-gray-200 rounded-lg text-sm bg-white focus:outline-none focus:ring-2 focus:ring-red-500"
+              >
+                <option value="">Select drawing category</option>
+                {DWG_DRAWING_CATEGORIES.map((category) => (
+                  <option key={category} value={category}>{category}</option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          <div className="flex items-center justify-between gap-3">
+            <p className="text-[11px] text-gray-400">Up to {formatBytes(MAX_UPLOAD_BYTES)} per file. For .dwg files, select a drawing category.</p>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => { setShowForm(false); resetForm(); }} disabled={uploading} className="px-3 py-1.5 border border-gray-200 rounded-lg text-sm text-gray-600 hover:bg-gray-50 disabled:opacity-50">Cancel</button>
+              <button type="submit" disabled={uploading} className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm bg-red-600 text-white hover:bg-red-700 disabled:opacity-50">
+                {uploading && <Loader2 className="w-3 h-3 animate-spin" />}
+                {uploading ? `Uploading ${progress}%` : 'Upload Document'}
+              </button>
+            </div>
+          </div>
+        </form>
+      )}
 
       {uploading && (
         <div className="h-1.5 w-full bg-gray-100 rounded-full overflow-hidden">
