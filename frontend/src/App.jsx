@@ -4,6 +4,7 @@ import { ThemeProvider } from './contexts/ThemeContext';
 import UpdatePrompt from './components/Pwa/UpdatePrompt';
 import SplashScreen from './components/Pwa/SplashScreen';
 import { useAuthStore } from './store/authStore';
+import { initBuffer } from './services/activityLogBuffer';
 import Login from './pages/Auth/Login';
 
 import DashboardLayout from './components/Layout/DashboardLayout';
@@ -48,6 +49,11 @@ const PlaceholderPage = ({ title }) => (
 function App() {
   const [ready, setReady] = useState(false);
   useEffect(() => { setReady(true); }, []);
+
+  // Initialise the localStorage activity-log buffer once at app start.
+  useEffect(() => {
+    initBuffer();
+  }, []);
 
   return (
     <ThemeProvider>

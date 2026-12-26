@@ -6,6 +6,7 @@ import { buildingDetailService } from '../../services/buildingDetailService';
 import { useBuildingStore } from '../../store/buildingStore';
 import { usePriceVisibility } from '../../hooks/usePriceVisibility';
 import { format } from 'date-fns';
+import ActivityLogTimeline from '../../components/Activity/ActivityLogTimeline';
 
 const STAGES = ['Prospect', 'Follow-Up', 'Quotation Sent', 'Negotiation', 'Won', 'Lost'];
 const WORK_TYPES = ['Fire Fighting System', 'Fire Alarm System', 'Fire NOC Consultation', 'Fire Safety Audit', 'AMC', 'Others'];
@@ -244,6 +245,7 @@ export default function OpportunityDetail() {
           </div>
         </div>
       </div>
+      <ActivityLogTimeline loggableType="App\\Models\\Opportunity" loggableId={id} />
     </div>
   );
 }

@@ -82,8 +82,6 @@ class SiteVisitController extends Controller
             return SiteVisit::create($validated);
         });
 
-        $this->logActivity($visit, 'created', 'Site visit created');
-
         return $this->success('Site visit created', ['site_visit' => $visit->load(['building', 'user'])], [], 201);
     }
 
@@ -198,14 +196,4 @@ class SiteVisitController extends Controller
         return $this->success('Voice note deleted');
     }
 
-    protected function logActivity($model, string $action, string $description): void
-    {
-        $model->activityLogs()->create([
-            'user_id' => request()->user()?->id,
-            'loggable_type' => get_class($model),
-            'loggable_id' => $model->id,
-            'action' => $action,
-            'description' => $description,
-        ]);
-    }
 }

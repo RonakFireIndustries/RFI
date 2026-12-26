@@ -81,8 +81,6 @@ class OpportunityController extends Controller
             $opportunity->workTypes()->create(['work_type' => $type]);
         }
 
-        $this->logActivity($opportunity, 'created', 'Opportunity created');
-
         return $this->success('Opportunity created', ['opportunity' => $opportunity->load(['building', 'user', 'workTypes'])], [], 201);
     }
 
@@ -126,8 +124,6 @@ class OpportunityController extends Controller
 
         $opportunity->update($validated);
 
-        $this->logActivity($opportunity, 'updated', 'Opportunity updated');
-
         return $this->success('Opportunity updated', ['opportunity' => $opportunity->fresh()->load(['building', 'user', 'workTypes'])]);
     }
 
@@ -141,14 +137,4 @@ class OpportunityController extends Controller
         return $this->success('Opportunity deleted');
     }
 
-    protected function logActivity($model, string $action, string $description): void
-    {
-        $model->activityLogs()->create([
-            'user_id' => request()->user()?->id,
-            'loggable_type' => get_class($model),
-            'loggable_id' => $model->id,
-            'action' => $action,
-            'description' => $description,
-        ]);
-    }
 }

@@ -4,7 +4,7 @@ import {
   Ruler, GitCompare, Move3D, FileSpreadsheet, FileClock, FileInput, Building2,
   TrendingUp, Target, Bell, BarChart3, PenTool, Flame, LifeBuoy, Wallet,
   BookOpen, ListTree, CalendarRange, ArrowLeftRight, Banknote, Receipt, ScrollText,
-  Landmark, Calculator, PackageCheck, CalendarDays, UserPlus,ShoppingBag
+  Landmark, Calculator, PackageCheck, CalendarDays, UserPlus,ShoppingBag, History
 } from 'lucide-react';
 import { VOUCHER_SHORTCUTS } from './voucherShortcuts';
 
@@ -145,6 +145,7 @@ export const menuCategories = [
       { name: 'Reports', path: '/dashboard/reports', icon: ClipboardList, permissions: ['reports.view'] },
       { name: 'Issue Reports', path: '/dashboard/issue-reports', icon: LifeBuoy, permissions: ['issue-reports.update'] },
       { name: 'Access Control', path: '/dashboard/access-control', icon: Shield, permissions: ['access-control.manage', '__super_admin__'] },
+      { name: 'Activity Logs', path: '/dashboard/activity-logs', icon: History, permissions: ['__super_admin__'] },
     ],
   },
 ];

@@ -449,10 +449,10 @@ class BuildingDetailController extends Controller
             ->groupBy('stage')
             ->get();
 
-        $recentActivity = \App\Models\ActivityLog::with('user')
-            ->latest()
-            ->limit(10)
-            ->get();
+        $user = request()->user();
+        $recentActivity = $user && \App\Support\Access::isSuperAdmin($user)
+            ? \App\Models\ActivityLog::with('user')->latest()->limit(10)->get()
+            : collect();
 
         $upcomingFollowUps = \App\Models\FollowUp::where('status', 'Pending')
             ->where('reminder_date', '>=', now())

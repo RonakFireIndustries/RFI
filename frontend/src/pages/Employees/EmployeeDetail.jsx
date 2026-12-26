@@ -10,6 +10,7 @@ import { useAttendanceStore } from '../../store/attendanceStore';
 import { useDailyReportsStore } from '../../store/dailyReportStore';
 import { useLeaveBalanceStore } from '../../store/leaveBalanceStore';
 import DataTable from '../../components/Shared/DataTable';
+import ActivityLogTimeline from '../../components/Activity/ActivityLogTimeline';
 import { STORAGE_URL } from '../../services/api';
 import { useSubmitGuard } from '../../hooks/useSubmitGuard';
 import { formatHoursOrDash } from '../../utils/duration';
@@ -1362,6 +1363,7 @@ export default function EmployeeDetail() {
           </div>
         </div>
       )}
+      <ActivityLogTimeline loggableType="App\\Models\\Employee" loggableId={id} />
     </div>
   );
 }

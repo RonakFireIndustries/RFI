@@ -372,6 +372,10 @@ return [
                 'label' => 'Access Control',
                 'actions' => ['manage'],
             ],
+            'activity-logs' => [
+                'label' => 'Activity Logs',
+                'actions' => ['view'],
+            ],
         ],
     ],
 

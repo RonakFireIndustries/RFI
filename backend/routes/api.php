@@ -565,7 +565,9 @@ Route::prefix('v1')->group(function () {
     Route::delete('/issue-reports/{issueReport}', [\App\Http\Controllers\Api\V1\IssueReportController::class, 'destroy']);
 
     // Activity Logs
+    Route::post('/activity-logs/batch', [\App\Http\Controllers\Api\V1\ActivityLogController::class, 'batch']);
     Route::get('/activity-logs', [\App\Http\Controllers\Api\V1\ActivityLogController::class, 'index']);
+    Route::get('/activity-logs/{activityLog}', [\App\Http\Controllers\Api\V1\ActivityLogController::class, 'show']);
 
     // Reports
     Route::get('/reports/building/{building}', [\App\Http\Controllers\Api\V1\ReportController::class, 'buildingReport']);

@@ -12,7 +12,8 @@ class ActivityLog extends Model
 
     protected $fillable = [
         'user_id', 'loggable_type', 'loggable_id', 'action',
-        'description', 'old_values', 'new_values',
+        'description', 'ip_address', 'request_method', 'request_path', 'client_id',
+        'old_values', 'new_values',
     ];
 
     protected $casts = [

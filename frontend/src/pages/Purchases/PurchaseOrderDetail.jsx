@@ -6,6 +6,7 @@ import { useAuthStore } from '../../store/authStore';
 import { usePriceVisibility } from '../../hooks/usePriceVisibility';
 import LegacyDocumentsNotice from '../../components/LegacyDocumentsNotice';
 import { LEGACY_PURCHASE_ORDERS_READONLY } from '../../config/legacyDocuments';
+import ActivityLogTimeline from '../../components/Activity/ActivityLogTimeline';
 
 export default function PurchaseOrderDetail() {
   const { id } = useParams();
@@ -549,6 +550,7 @@ export default function PurchaseOrderDetail() {
           </div>
         </div>
       )}
+      <ActivityLogTimeline loggableType="App\\Models\\PurchaseOrder" loggableId={id} />
     </div>
   );
 }

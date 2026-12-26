@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import { ArrowLeft, Edit2, Save, X, Camera, Mic, MicOff, Trash2, Upload, Calendar, Building2, FileText, Play, Pause, Download, Image } from 'lucide-react';
 import { siteVisitService } from '../../services/siteVisitService';
 import { format } from 'date-fns';
+import ActivityLogTimeline from '../../components/Activity/ActivityLogTimeline';
 
 export default function SiteVisitDetail() {
   const { id } = useParams();
@@ -311,6 +312,7 @@ export default function SiteVisitDetail() {
           )}
         </div>
       )}
+      <ActivityLogTimeline loggableType="App\\Models\\SiteVisit" loggableId={id} />
     </div>
   );
 }

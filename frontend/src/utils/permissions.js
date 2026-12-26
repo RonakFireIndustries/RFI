@@ -45,8 +45,17 @@ const ACTION_LABELS = {
   checkout: 'check out',
 };
 
-export const isSuperAdmin = (user, permissions) =>
-  !!user?.is_super_admin || (permissions || []).includes(SUPER_ADMIN_PERMISSION);
+export const isSuperAdmin = (user, permissions) => {
+  if (!!user?.is_super_admin || (permissions || []).includes(SUPER_ADMIN_PERMISSION)) return true;
+
+  // Mirrors backend Access::isSuperAdmin(): the Admin / Super Admin role
+  // bypasses all permission checks, including admin-only screens.
+  const roles = Array.isArray(user?.roles) ? user.roles : [];
+  return roles.some((role) => {
+    const name = typeof role === 'string' ? role : role?.name;
+    return name === 'Admin' || name === 'Super Admin';
+  });
+};
 
 /**
  * Build a canonical permission name. Defaults to the 'view' action.

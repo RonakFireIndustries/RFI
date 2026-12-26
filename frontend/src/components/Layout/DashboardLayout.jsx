@@ -35,6 +35,7 @@ import PermissionManagement from '../../pages/Admin/PermissionManagement';
 import RoleList from '../../pages/Admin/Roles/RoleList';
 import RoleForm from '../../pages/Admin/Roles/RoleForm';
 import AccessControl from '../../pages/Admin/AccessControl';
+import ActivityLogsPage from '../../pages/Admin/ActivityLogsPage';
 import PermissionList from '../../pages/Admin/Permissions/PermissionList';
 import PermissionForm from '../../pages/Admin/Permissions/PermissionForm';
 import { usePwaInstall } from '@/hooks/usePwaInstall';
@@ -756,6 +757,7 @@ export default function DashboardLayout() {
               <Route path="settings" element={<SettingsPage />} />
               <Route path="user-settings" element={<UserSettingsPage />} />
               <Route path="access-control" element={<AccessControl />} />
+              <Route path="activity-logs" element={<ActivityLogsPage />} />
               <Route path="permissions" element={<PermissionManagement />} />
               <Route path="roles" element={<RoleList />} />
               <Route path="roles/create" element={<RoleForm />} />

@@ -81,7 +81,7 @@ class ModuleReportService
             $reports = [];
             foreach ($module['reports'] ?? [] as $reportKey => $report) {
                 $permission = $report['permission'] ?? $modulePermission;
-                if ($permission && ! Access::can($user, $permission)) {
+                if ($permission && ! $this->canRead($user, $permission)) {
                     continue;
                 }
 
@@ -152,7 +152,7 @@ class ModuleReportService
         }
 
         $permission = $report['permission'] ?? $module['permission'] ?? null;
-        if ($permission && ! Access::can($user, $permission)) {
+        if ($permission && ! $this->canRead($user, $permission)) {
             abort(403, 'You do not have permission to view this report.');
         }
 
@@ -184,7 +184,7 @@ class ModuleReportService
         $report = $this->normalise($report);
 
         $permission = $report['permission'] ?? $module['permission'] ?? null;
-        if ($permission && ! Access::can($user, $permission)) {
+        if ($permission && ! $this->canRead($user, $permission)) {
             abort(403, 'You do not have permission to view this report.');
         }
 
@@ -1215,6 +1215,24 @@ class ModuleReportService
         }
 
         return (bool) strtotime((string) $value);
+    }
+
+    /**
+     * Activity log reports are admin-only even if the permission row is
+     * granted to a non-admin role, because they expose field-level diffs
+     * from every module.
+     */
+    protected function canRead(User $user, string $permission): bool
+    {
+        if (! Access::can($user, $permission)) {
+            return false;
+        }
+
+        if ($permission === 'activity-logs.view') {
+            return Access::isSuperAdmin($user);
+        }
+
+        return true;
     }
 
     /**

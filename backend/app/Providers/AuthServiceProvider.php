@@ -26,6 +26,12 @@ class AuthServiceProvider extends ServiceProvider
             @chmod($flag, 0664);
         }
 
+        // Activity logs contain field-level diffs from every module, so they
+        // are restricted to super admins (Admin role or is_super_admin flag).
+        Gate::define('view-activity-logs', function ($user) {
+            return \App\Support\Access::isSuperAdmin($user);
+        });
+
         Gate::before(function ($user, $ability) {
             if (\App\Support\Access::isSuperAdmin($user)) {
                 return true;

@@ -438,6 +438,7 @@ class System
                 'activity-log' => [
                     'label' => 'Activity Log',
                     'description' => 'Everything that has been changed, and by whom.',
+                    'permission' => 'activity-logs.view',
                     'base' => 'activity_logs',
                     'joins' => [Spec::join('users', 'activity_logs.user_id', 'users.id', 'left', 'user')],
                     'columns' => [
@@ -461,6 +462,7 @@ class System
                 'activity-by-user' => [
                     'label' => 'Activity by User',
                     'description' => 'Who is changing the most.',
+                    'permission' => 'activity-logs.view',
                     'base' => 'activity_logs',
                     'joins' => [Spec::join('users', 'activity_logs.user_id', 'users.id', 'left', 'user')],
                     'group_by' => ['user.id', 'user.name'],
@@ -486,6 +488,7 @@ class System
                 'activity-by-action' => [
                     'label' => 'Activity by Action',
                     'description' => 'What kind of change is being made.',
+                    'permission' => 'activity-logs.view',
                     'base' => 'activity_logs',
                     'group_by' => ['activity_logs.action'],
                     'columns' => [
@@ -504,6 +507,7 @@ class System
                 'activity-by-entity' => [
                     'label' => 'Activity by Record Type',
                     'description' => 'Which part of the application is being changed.',
+                    'permission' => 'activity-logs.view',
                     'base' => 'activity_logs',
                     'group_by' => ['activity_logs.loggable_type'],
                     'columns' => [

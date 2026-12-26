@@ -31,3 +31,8 @@ Schedule::command('attendance:auto-close-forgotten')
 Schedule::command('notifications:scan')
     ->dailyAt(config('notifications.schedule.scan_at', '09:00'))
     ->withoutOverlapping();
+
+// Keep activity_logs bounded by the configured retention period (default 1 year).
+Schedule::command('activity-logs:prune')
+    ->dailyAt('02:30')
+    ->withoutOverlapping();

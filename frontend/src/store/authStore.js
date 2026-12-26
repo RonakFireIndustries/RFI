@@ -40,6 +40,13 @@ export const useAuthStore = create(
         } catch (e) {
           console.error("Backend logout failed", e);
         }
+        // Clear the localStorage activity-log buffer so pending buffered
+        // entries are discarded when the session ends.
+        try { localStorage.removeItem('activity-log-buffer'); } catch (_) {}
+        try { localStorage.removeItem('activity-log-client-id'); } catch (_) {}
+        try { localStorage.removeItem('activity-log-snapshots'); } catch (_) {}
+        // Also clear our simple client-id so a fresh one is generated next session.
+        try { localStorage.removeItem('cli-activity-id'); } catch (_) {}
         // Drop the websocket connection and its cached token. The next
         // session must not keep authorizing channels with this one.
         resetEcho();

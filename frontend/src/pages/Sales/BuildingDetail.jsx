@@ -8,8 +8,9 @@ import api from '../../services/api';
 import Money from '../../components/Shared/Money';
 import { format } from 'date-fns';
 import { formatBytes, uploadErrorMessage, findOversizeFile, MAX_UPLOAD_BYTES, DWG_DRAWING_CATEGORIES, isDwgFile } from '../../utils/fileUpload';
+import ActivityLogTimeline from '../../components/Activity/ActivityLogTimeline';
 
-const TABS = ['Overview', 'Wings', 'Site Visits', 'Follow-ups', 'Opportunities', 'Invoices', 'Fire Systems', 'Contacts', 'AMCs', 'Documents'];
+const TABS = ['Overview', 'Wings', 'Site Visits', 'Follow-ups', 'Opportunities', 'Invoices', 'Fire Systems', 'Contacts', 'AMCs', 'Documents', 'Activity'];
 const FIRE_SYSTEM_TYPES = ['Fire Fighting', 'Fire Alarm', 'Fire Sprinkler', 'Fire Hydrant', 'Fire Extinguisher', 'Emergency Lighting', 'Smoke Detector', 'Stack Parking', 'Stilt Parking', 'Others'];
 const FIRE_SYSTEM_MAIN_TYPES = [
   'Downcomer System',
@@ -469,6 +470,7 @@ export default function BuildingDetail() {
       {activeTab === 'AMCs' && <AmcsTab amcs={amcs} buildingId={id} reload={loadSubEntities} editing={editing} />}
       {activeTab === 'Documents' && <DocumentsTab documents={documents} buildingId={id} reload={loadSubEntities} />}
       {activeTab === 'Products' && isConverted && <ProductsTab flats={flats} products={flatProducts} buildingId={id} reload={loadSubEntities} />}
+      {activeTab === 'Activity' && <ActivityLogTimeline loggableType="App\\Models\\Building" loggableId={id} />}
     </div>
   );
 }
