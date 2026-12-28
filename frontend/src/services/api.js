@@ -33,7 +33,13 @@ const maybeCacheGetSnapshot = (endpoint, responseData) => {
   const normalized = endpoint.replace(/\/+$/, '');
   if (shouldSkip(normalized)) return;
   if (responseData && typeof responseData === 'object' && responseData.data) {
-    window.activityLogBuffer.cacheGetForEntity(normalized, '', responseData.data);
+    try {
+      if (window.activityLogBuffer?.cacheGetForEntity) {
+        window.activityLogBuffer.cacheGetForEntity(normalized, '', responseData.data);
+      }
+    } catch (_) {
+      // Caching must never break API responses.
+    }
   }
 };
 
@@ -54,7 +60,25 @@ const buildHeaders = () => {
   return headers;
 };
 
-const handleResponse = async (response) => {
+const buildBlobHeaders = () => {
+  const headers = {
+    'Accept': 'application/json,application/pdf,*/*',
+  };
+  const token = getAuthToken();
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+  return headers;
+};
+
+const buildQueryString = (params) => {
+  if (!params) return '';
+  const entries = Object.entries(params).filter(([, v]) => v !== undefined && v !== null && v !== '');
+  if (entries.length === 0) return '';
+  return '?' + new URLSearchParams(entries).toString();
+};
+
+const handleResponse = async (response, endpoint) => {
   if (!response.ok) {
     const error = new Error('API Error');
     error.response = {
@@ -133,7 +157,7 @@ const api = {
       headers: buildHeaders(),
       credentials: 'include',
     });
-    return handleResponse(response);
+    return handleResponse(response, endpoint);
   },
 
   post: async (endpoint, body) => {
@@ -150,7 +174,7 @@ const api = {
           body: isFormData ? body : JSON.stringify(body),
           credentials: 'include',
         });
-        const result = await handleResponse(response);
+        const result = await handleResponse(response, endpoint);
 
         // Enqueue activity log entry after a successful POST (skip skipped endpoints).
         if (!shouldSkip(endpoint) && result.data !== null && window.activityLogBuffer) {
@@ -199,7 +223,7 @@ const api = {
             body,
             credentials: 'include',
           });
-          const result = await handleResponse(response);
+          const result = await handleResponse(response, endpoint);
 
           if (!shouldSkip(endpoint) && result.data !== null && window.activityLogBuffer) {
             const entity = body?.entity_type || body?.entityType || 'unknown';
@@ -225,7 +249,7 @@ const api = {
           body: JSON.stringify(body),
           credentials: 'include',
         });
-        const result = await handleResponse(response);
+        const result = await handleResponse(response, endpoint);
 
         if (!shouldSkip(endpoint) && result.data !== null && window.activityLogBuffer) {
           const entity = body?.entity_type || body?.entityType || 'unknown';
@@ -349,7 +373,7 @@ const api = {
         headers: buildHeaders(),
         credentials: 'include',
       });
-      return handleResponse(response);
+      return handleResponse(response, endpoint);
     });
   },
 
