@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Eye, Loader2, FileText, Printer, CheckCircle, XCircle, PackageCheck, X, Banknote, Pencil } from 'lucide-react';
+import { ArrowLeft, Eye, Loader2, FileText, Printer, Download, CheckCircle, XCircle, PackageCheck, X, Banknote, Pencil } from 'lucide-react';
 import api from '../../services/api';
 import { useAuthStore } from '../../store/authStore';
 import { usePriceVisibility } from '../../hooks/usePriceVisibility';
@@ -30,6 +30,7 @@ export default function PurchaseOrderDetail() {
   const [payError, setPayError] = useState(null);
   const [savingPayment, setSavingPayment] = useState(false);
   const [acting, setActing] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
 
   useEffect(() => {
     fetchOrder();
@@ -117,6 +118,26 @@ export default function PurchaseOrderDetail() {
       setReceiveError(error.response?.data?.message || 'Failed to confirm receipt.');
     } finally {
       setReceiving(false);
+    }
+  };
+
+  const handleDownloadPdf = async () => {
+    if (downloadingPdf) return;
+    setDownloadingPdf(true);
+    try {
+      const blob = await api.getBlob(`/purchases/orders/${id}/pdf`);
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `PO_${order?.po_number || id}.pdf`);
+      document.body.appendChild(link);
+      link.click();
+      link.parentNode.removeChild(link);
+      window.URL.revokeObjectURL(url);
+    } catch (error) {
+      alert(error.response?.data?.message || error.message || 'Failed to download PDF.');
+    } finally {
+      setDownloadingPdf(false);
     }
   };
 
@@ -244,6 +265,9 @@ export default function PurchaseOrderDetail() {
               <Banknote className="w-4 h-4 mr-1.5" /> Record Payment
             </button>
           )}
+          <button onClick={handleDownloadPdf} disabled={downloadingPdf} className="inline-flex items-center px-3 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 disabled:opacity-50">
+            <Download className="w-4 h-4 mr-1.5" /> {downloadingPdf ? 'Downloading...' : 'Download PDF'}
+          </button>
           <button onClick={() => window.print()} className="inline-flex items-center px-3 py-2 text-sm font-medium text-gray-600 bg-white border border-gray-300 rounded-lg hover:bg-gray-50">
             <Printer className="w-4 h-4 mr-1.5" /> Print
           </button>

@@ -289,7 +289,7 @@ const api = {
    * in-flight dedupe used by post(): distinct files in a multi-file upload are
    * separate requests, and a shared key would collapse them into one.
    */
-  upload: (endpoint, formData, { onProgress } = {}) => {
+  upload: (endpoint, formData, { onProgress } = {}) => new Promise((resolve, reject) => {
     const headers = buildHeaders();
     delete headers['Content-Type']; // let the browser add the multipart boundary
 
@@ -317,7 +317,7 @@ const api = {
       if (xhr.status < 200 || xhr.status >= 300) {
         const error = new Error(parsed?.message || 'Upload failed');
         error.response = { status: xhr.status, statusText: xhr.statusText, data: parsed };
-        // Don't reject here — let the caller decide; the buffer will retry on next flush.
+        reject(error);
         return;
       }
 
@@ -337,7 +337,7 @@ const api = {
     xhr.onabort = () => reject(new Error('Upload cancelled'));
 
     xhr.send(formData);
-  },
+  }),
 
   getBlob: async (endpoint) => {
     const response = await fetch(`${BASE_URL}${endpoint}`, {

@@ -44,6 +44,15 @@ class AccessSetupCommand extends Command
             $this->copyLegacyGrants();
         }
 
+        // 2b. Apply implied permissions to all existing users. These are
+        // derived from the permissions each user already holds (e.g. a PO
+        // creator needs ledgers/sites read + create for the inline pickers).
+        $impliedCount = 0;
+        foreach (User::with('employee')->get() as $user) {
+            $impliedCount += count(Access::applyImpliedPermissions($user));
+        }
+        $this->info("Applied implied permissions ({$impliedCount} new grants).");
+
         // 3. Mark a super admin
         $email = $this->option('email');
         if ($email) {

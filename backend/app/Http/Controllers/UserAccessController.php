@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\User;
 use App\Models\Role;
 use App\Models\Permission;
+use App\Support\Access;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
 
@@ -110,9 +111,15 @@ class UserAccessController extends Controller
 
         $user->givePermissionTo($request->permissions);
 
+        // Auto-grant implied master-data permissions (e.g. ledgers/sites
+        // view+create for the inline pickers on PO/SO forms).
+        $implied = Access::applyImpliedPermissions($user);
+        app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
+
         return response()->json([
             'success' => true,
             'message' => 'Permissions assigned successfully',
+            'implied_granted' => $implied,
             'data' => $user->getDirectPermissions()
         ]);
     }

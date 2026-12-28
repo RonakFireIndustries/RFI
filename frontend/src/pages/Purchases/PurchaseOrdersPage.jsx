@@ -46,20 +46,24 @@ export default function PurchaseOrdersPage() {
   }, [searchQuery, activeTab]);
 
   const fetchData = async () => {
-    try {
-      const [suppRes, prodRes, siteRes, groupsRes] = await Promise.all([
-        api.get('/ledgers?party_type=supplier'),
-        api.get('/products'),
-        api.get('/sites?per_page=1000'),
-        api.get('/account-groups'),
-      ]);
-      setSuppliers(unwrapList(suppRes));
-      setProducts(unwrapList(prodRes));
-      setSites(unwrapList(siteRes));
-      setAccountGroups(unwrapList(groupsRes));
-    } catch (error) {
-      console.error("Error fetching data:", error);
-    }
+    // Load each picker independently: a 403 on one master-data endpoint must
+    // not blank out the other pickers in the PO form.
+    const results = await Promise.allSettled([
+      api.get('/ledgers?party_type=supplier'),
+      api.get('/products'),
+      api.get('/sites?per_page=1000'),
+      api.get('/account-groups'),
+    ]);
+    const labels = ['suppliers', 'products', 'sites', 'account groups'];
+    const setters = [setSuppliers, setProducts, setSites, setAccountGroups];
+    results.forEach((result, index) => {
+      if (result.status === 'fulfilled') {
+        setters[index](unwrapList(result.value));
+      } else {
+        console.error(`Error fetching ${labels[index]}:`, result.reason);
+        setters[index]([]);
+      }
+    });
   };
 
   const fetchOrders = async () => {
@@ -146,6 +150,23 @@ export default function PurchaseOrdersPage() {
       alert(msg);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const downloadOrderPdf = async (order) => {
+    try {
+      const blob = await api.getBlob(`/purchases/orders/${order.id}/pdf`);
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `PO_${order.po_number || order.id}.pdf`);
+      document.body.appendChild(link);
+      link.click();
+      link.parentNode.removeChild(link);
+      window.URL.revokeObjectURL(url);
+    } catch (error) {
+      console.error('Error downloading PO PDF:', error);
+      alert(error.response?.data?.message || 'Failed to download PDF.');
     }
   };
 
@@ -459,6 +480,13 @@ export default function PurchaseOrdersPage() {
                         {getStatusBadge(order.status)}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-right text-sm font-medium">
+                        <button
+                          onClick={() => downloadOrderPdf(order)}
+                          className="text-gray-400 hover:text-primary mr-3"
+                          title="Download PDF"
+                        >
+                          <Download className="w-5 h-5" />
+                        </button>
                         <button
                           onClick={() => navigate(`/dashboard/purchases/${order.id}`)}
                           className="text-gray-400 hover:text-primary mr-3"

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { ArrowLeft, Edit2, Save, X, Plus, Trash2, MapPin, Building2, Flame, Users, Calendar, FileText, Download, ExternalLink, Bell, Target, ChevronDown as ChevronDownIcon, ChevronUp, Package, Loader2 } from 'lucide-react';
+import { ArrowLeft, Edit2, Save, X, Plus, Trash2, MapPin, Building2, Flame, Users, Calendar, FileText, Download, ExternalLink, Bell, Target, ChevronDown as ChevronDownIcon, ChevronUp, Package, Loader2, Upload } from 'lucide-react';
 import { useBuildingStore } from '../../store/buildingStore';
 import { buildingDetailService } from '../../services/buildingDetailService';
 import { salesDocumentService } from '../../services/salesDocumentService';
@@ -42,6 +42,11 @@ const CONTACT_CATEGORY_LABELS = {
   other: 'Other',
 };
 const DOC_CATEGORIES = ['Fire NOC', 'Building Plan', 'NOC Certificate', 'AMC Agreement', 'PMC Document', 'Quotation', 'Invoice', 'Site Photo', 'Other', ...DWG_DRAWING_CATEGORIES];
+const AMC_DOCUMENT_TYPES = [
+  { key: 'form_a', label: 'Form A' },
+  { key: 'form_b', label: 'Form B' },
+  { key: 'amc_letter', label: 'AMC Letter' },
+];
 
 export default function BuildingDetail() {
   const { id } = useParams();
@@ -769,27 +774,65 @@ function ContactsTab({ contacts, buildingId, reload, editing }) {
   );
 }
 
+const emptyAmcForm = () => ({
+  vendor_name: '', contract_number: '', contract_type: '', start_date: '', end_date: '', amount: '',
+  frequency: 'Annual', status: 'Active', scope: '', last_service_date: '', next_service_date: '', notes: '',
+});
+
 function AmcsTab({ amcs, buildingId, reload, editing }) {
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ vendor_name: '', contract_number: '', contract_type: '', start_date: '', end_date: '', amount: '', frequency: 'Annual', status: 'Active', scope: '', last_service_date: '', next_service_date: '', notes: '' });
+  const [form, setForm] = useState(emptyAmcForm);
+  const [files, setFiles] = useState({});
   const [editingId, setEditingId] = useState(null);
   const [saving, setSaving] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(0);
+  const [error, setError] = useState(null);
+
+  const closeForm = () => {
+    setShowForm(false);
+    setEditingId(null);
+    setForm(emptyAmcForm());
+    setFiles({});
+    setError(null);
+  };
 
   const handleSave = async () => {
     if (saving) return;
+    const selected = AMC_DOCUMENT_TYPES.filter(({ key }) => files[key]);
+    const oversize = findOversizeFile(selected.map(({ key }) => files[key]));
+    if (oversize) {
+      setError(`"${oversize.name}" is ${formatBytes(oversize.size)} — the limit is ${formatBytes(MAX_UPLOAD_BYTES)} per file.`);
+      return;
+    }
+
     setSaving(true);
+    setError(null);
+    setUploadProgress(0);
     try {
       const payload = { ...form };
       Object.keys(payload).forEach(k => { if (payload[k] === '') delete payload[k]; });
-      if (editingId) {
-        await buildingDetailService.updateAmc(buildingId, editingId, payload);
-      } else {
-        await buildingDetailService.createAmc(buildingId, payload);
+      const saved = editingId
+        ? await buildingDetailService.updateAmc(buildingId, editingId, payload)
+        : await buildingDetailService.createAmc(buildingId, payload);
+      const amcId = saved?.id || editingId;
+
+      for (const { key } of selected) {
+        const formData = new FormData();
+        formData.append('type', key);
+        formData.append('file', files[key]);
+        setUploadProgress(0);
+        await buildingDetailService.uploadAmcDocument(buildingId, amcId, formData, { onProgress: setUploadProgress });
       }
-      setShowForm(false); setEditingId(null);
-      setForm({ vendor_name: '', contract_number: '', contract_type: '', start_date: '', end_date: '', amount: '', frequency: 'Annual', status: 'Active', scope: '', last_service_date: '', next_service_date: '', notes: '' });
+      closeForm();
       reload();
-    } catch (err) { console.error(err); } finally { setSaving(false); }
+    } catch (err) {
+      console.error(err);
+      setError(uploadErrorMessage(err));
+      reload();
+    } finally {
+      setSaving(false);
+      setUploadProgress(0);
+    }
   };
 
   const handleEdit = (amc) => {
@@ -800,8 +843,20 @@ function AmcsTab({ amcs, buildingId, reload, editing }) {
       scope: amc.scope || '', last_service_date: amc.last_service_date ? amc.last_service_date.slice(0, 10) : '',
       next_service_date: amc.next_service_date ? amc.next_service_date.slice(0, 10) : '', notes: amc.notes || '',
     });
+    setFiles({});
     setEditingId(amc.id);
+    setError(null);
     setShowForm(true);
+  };
+
+  const handleRemoveDocument = async (amcId, type) => {
+    setError(null);
+    try {
+      await buildingDetailService.removeAmcDocument(buildingId, amcId, type);
+      reload();
+    } catch (err) {
+      setError(uploadErrorMessage(err));
+    }
   };
 
   const isExpired = (amc) => amc.end_date && new Date(amc.end_date) < new Date();
@@ -811,12 +866,20 @@ function AmcsTab({ amcs, buildingId, reload, editing }) {
     return diff > 0 && diff < 30 * 24 * 60 * 60 * 1000;
   };
 
+  const currentAmc = editingId ? amcs.find(a => a.id === editingId) : null;
+
   return (
     <div className="space-y-4">
       <div className="flex justify-between items-center">
         <h2 className="text-lg font-semibold text-gray-900">AMCs ({amcs.length})</h2>
-        {editing && <button onClick={() => { setShowForm(true); setEditingId(null); }} className="flex items-center gap-2 px-3 py-1.5 bg-red-600 text-white rounded-lg text-sm"><Plus className="w-3 h-3" /> Add AMC</button>}
+        {editing && <button onClick={() => { setForm(emptyAmcForm()); setFiles({}); setEditingId(null); setError(null); setShowForm(true); }} className="flex items-center gap-2 px-3 py-1.5 bg-red-600 text-white rounded-lg text-sm"><Plus className="w-3 h-3" /> Add AMC</button>}
       </div>
+      {error && <div className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</div>}
+      {saving && uploadProgress > 0 && (
+        <div className="h-1.5 w-full bg-gray-100 rounded-full overflow-hidden">
+          <div className="h-full bg-green-600 transition-all duration-200" style={{ width: `${uploadProgress}%` }} />
+        </div>
+      )}
       {showForm && (
         <div className="bg-white border rounded-lg p-4 space-y-3">
           <div className="grid grid-cols-3 gap-3">
@@ -849,9 +912,47 @@ function AmcsTab({ amcs, buildingId, reload, editing }) {
             </div>
           </div>
           <textarea placeholder="Notes" value={form.notes} onChange={e => setForm({ ...form, notes: e.target.value })} rows={2} className="w-full px-3 py-2 border rounded-lg text-sm" />
+
+          <div className="border-t pt-3 space-y-2">
+            <p className="text-xs font-semibold text-gray-600 flex items-center gap-1.5"><Upload className="w-3.5 h-3.5" /> AMC Documents</p>
+            {AMC_DOCUMENT_TYPES.map(({ key, label }) => (
+              <div key={key} className="grid grid-cols-1 md:grid-cols-3 gap-2 items-center">
+                <label className="text-xs font-medium text-gray-700">{label}</label>
+                <input
+                  type="file"
+                  disabled={saving}
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] || null;
+                    setFiles(prev => {
+                      const next = { ...prev };
+                      if (file) next[key] = file; else delete next[key];
+                      return next;
+                    });
+                    setError(null);
+                  }}
+                  className="text-xs"
+                />
+                {currentAmc?.[`${key}_path`] ? (
+                  <div className="flex items-center gap-2 text-xs">
+                    <a href={buildingDetailService.amcDocumentUrl(buildingId, currentAmc.id, key)} target="_blank" rel="noreferrer" title={currentAmc[`${key}_name`] || label} className="text-blue-600 hover:text-blue-800 truncate max-w-[160px]">
+                      <Download className="w-3 h-3 inline mr-1" />{currentAmc[`${key}_name`] || label}
+                    </a>
+                    <button type="button" disabled={saving} onClick={() => handleRemoveDocument(currentAmc.id, key)} title={`Remove ${label}`} className="text-red-600 hover:text-red-800 disabled:opacity-50">
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                ) : <span className="text-[11px] text-gray-400">Not uploaded</span>}
+              </div>
+            ))}
+            <p className="text-[11px] text-gray-400">Up to {formatBytes(MAX_UPLOAD_BYTES)} per file. Selected files are uploaded when you save; choosing a new file replaces the existing one.</p>
+          </div>
+
           <div className="flex gap-2">
-            <button onClick={handleSave} disabled={saving} className="px-3 py-1.5 bg-green-600 text-white rounded-lg text-sm disabled:bg-gray-300 disabled:cursor-not-allowed">{saving ? 'Saving...' : (editingId ? 'Update' : 'Save')}</button>
-            <button onClick={() => { setShowForm(false); setEditingId(null); }} className="px-3 py-1.5 border rounded-lg text-sm">Cancel</button>
+            <button onClick={handleSave} disabled={saving} className="flex items-center gap-1.5 px-3 py-1.5 bg-green-600 text-white rounded-lg text-sm disabled:bg-gray-300 disabled:cursor-not-allowed">
+              {saving && <Loader2 className="w-3 h-3 animate-spin" />}
+              {saving ? (uploadProgress > 0 ? `Uploading ${uploadProgress}%` : 'Saving...') : (editingId ? 'Update' : 'Save')}
+            </button>
+            <button onClick={closeForm} disabled={saving} className="px-3 py-1.5 border rounded-lg text-sm disabled:opacity-50">Cancel</button>
           </div>
         </div>
       )}
@@ -866,6 +967,7 @@ function AmcsTab({ amcs, buildingId, reload, editing }) {
             <th className="px-4 py-2 text-left text-xs font-medium text-gray-500">Frequency</th>
             <th className="px-4 py-2 text-left text-xs font-medium text-gray-500">Status</th>
             <th className="px-4 py-2 text-left text-xs font-medium text-gray-500">Next Service</th>
+            <th className="px-4 py-2 text-left text-xs font-medium text-gray-500">Documents</th>
             {editing && <th className="px-4 py-2 text-right text-xs font-medium text-gray-500">Actions</th>}
           </tr></thead>
           <tbody className="divide-y divide-gray-100">
@@ -881,8 +983,19 @@ function AmcsTab({ amcs, buildingId, reload, editing }) {
                   <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${amc.status === 'Active' ? 'bg-green-100 text-green-700' : amc.status === 'Expired' ? 'bg-red-100 text-red-700' : 'bg-yellow-100 text-yellow-700'}`}>{amc.status}</span>
                 </td>
                 <td className="px-4 py-2 text-sm">{amc.next_service_date ? format(new Date(amc.next_service_date), 'dd MMM yyyy') : '-'}</td>
-                {editing && <td className="px-4 py-2 text-right">
+                <td className="px-4 py-2 text-sm">
+                  <div className="flex flex-col gap-1">
+                    {AMC_DOCUMENT_TYPES.filter(({ key }) => amc[`${key}_path`]).map(({ key, label }) => (
+                      <a key={key} href={buildingDetailService.amcDocumentUrl(buildingId, amc.id, key)} target="_blank" rel="noreferrer" title={amc[`${key}_name`] || label} className="text-blue-600 hover:text-blue-800 text-xs inline-flex items-center gap-1 whitespace-nowrap">
+                        <FileText className="w-3 h-3" /> {label}
+                      </a>
+                    ))}
+                    {!AMC_DOCUMENT_TYPES.some(({ key }) => amc[`${key}_path`]) && <span className="text-gray-400">-</span>}
+                  </div>
+                </td>
+                {editing && <td className="px-4 py-2 text-right whitespace-nowrap">
                   <button onClick={() => handleEdit(amc)} className="text-blue-600 hover:text-blue-800 text-xs mr-2">Edit</button>
+                  <button onClick={() => handleEdit(amc)} className="text-green-700 hover:text-green-900 text-xs mr-2">Docs</button>
                   <button onClick={async () => { await buildingDetailService.removeAmc(buildingId, amc.id); reload(); }} className="text-red-600 hover:text-red-800 text-xs">Delete</button>
                 </td>}
               </tr>

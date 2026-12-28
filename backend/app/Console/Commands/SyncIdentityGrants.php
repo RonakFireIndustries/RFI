@@ -69,6 +69,7 @@ class SyncIdentityGrants extends Command
         $users = User::with(['employee.designation', 'employee.department'])->whereHas('employee')->get();
         $changed = 0;
         $unchanged = 0;
+        $impliedCount = 0;
 
         foreach ($users as $user) {
             if (Access::isSuperAdmin($user)) {
@@ -91,44 +92,59 @@ class SyncIdentityGrants extends Command
             $label = $matchedGroups ? implode('+', $matchedGroups) : 'identity';
             $missing = array_values(array_diff($granted, $user->getDirectPermissions()->pluck('name')->all()));
 
-            if ($missing === []) {
+            if ($missing !== []) {
+                if ($dryRun) {
+                    $this->line(sprintf(
+                        'User #%d %s [%s]: would add %s',
+                        $user->id,
+                        $user->email,
+                        $label,
+                        implode(', ', $missing)
+                    ));
+                } else {
+                    DB::transaction(function () use ($user, $granted) {
+                        $user->givePermissionTo($granted);
+                    });
+
+                    $this->line(sprintf(
+                        'User #%d %s [%s]: added %s',
+                        $user->id,
+                        $user->email,
+                        $label,
+                        implode(', ', $missing)
+                    ));
+                }
+                $changed++;
+            } else {
                 $unchanged++;
-                continue;
             }
 
-            if ($dryRun) {
+            // Implied permissions (config/access.php -> implied_permissions)
+            // are derived from whatever the user already holds and are only
+            // ever added, never revoked. Applying them here fixes users whose
+            // PO/SO grants predate the implied master-data grants.
+            $implied = Access::applyImpliedPermissions($user, $dryRun);
+            if ($implied !== []) {
+                $impliedCount += count($implied);
                 $this->line(sprintf(
-                    'User #%d %s [%s]: would add %s',
+                    'User #%d %s: %s implied %s',
                     $user->id,
                     $user->email,
-                    $label,
-                    implode(', ', $missing)
+                    $dryRun ? 'would add' : 'added',
+                    implode(', ', $implied)
                 ));
-                $changed++;
-                continue;
             }
-
-            DB::transaction(function () use ($user, $granted) {
-                $user->givePermissionTo($granted);
-            });
-
-            $this->line(sprintf(
-                'User #%d %s [%s]: added %s',
-                $user->id,
-                $user->email,
-                $label,
-                implode(', ', $missing)
-            ));
-            $changed++;
         }
 
         app()[\Spatie\Permission\PermissionRegistrar::class]->forgetCachedPermissions();
 
         $this->info(sprintf(
-            '%s %d user(s) updated, %d already correct.',
+            '%s %d user(s) updated, %d already correct, %d implied grant(s) %s.',
             $dryRun ? 'Dry run:' : 'Done.',
             $changed,
-            $unchanged
+            $unchanged,
+            $impliedCount,
+            $dryRun ? 'would be added' : 'added'
         ));
 
         return self::SUCCESS;

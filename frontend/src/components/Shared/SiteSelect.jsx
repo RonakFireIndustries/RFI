@@ -91,13 +91,19 @@ export default function SiteSelect({
     try {
       const res = await api.post('/sites', { name, status: 'Active' });
       const created = res.data?.data?.site || res.data?.site || res.data?.data || res.data;
+      if (!created?.id) {
+        setCreateError('Site was created but could not be selected. Please refresh and try again.');
+        return;
+      }
       if (onCreated) onCreated(created);
       onChange(created.id);
       setQuery(created.name || name);
       setOpen(false);
     } catch (err) {
-      const msg = err.response?.data?.message
-        || err.response?.data?.errors?.name?.[0]
+      const msg = err.response?.status === 403
+        ? 'You do not have permission to create sites (sites.create). Ask an admin to grant it.'
+        : err.response?.data?.errors?.name?.[0]
+        || err.response?.data?.message
         || 'Failed to create site.';
       setCreateError(msg);
     } finally {

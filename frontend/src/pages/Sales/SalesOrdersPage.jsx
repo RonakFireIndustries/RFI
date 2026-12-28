@@ -46,20 +46,24 @@ export default function SalesOrdersPage() {
   }, [searchQuery, activeTab]);
 
   const fetchData = async () => {
-    try {
-      const [custRes, prodRes, siteRes, groupsRes] = await Promise.all([
-        api.get('/ledgers?party_type=customer'),
-        api.get('/products'),
-        api.get('/sites?per_page=1000'),
-        api.get('/account-groups'),
-      ]);
-      setCustomers(unwrapList(custRes));
-      setProducts(unwrapList(prodRes));
-      setSites(unwrapList(siteRes));
-      setAccountGroups(unwrapList(groupsRes));
-    } catch (error) {
-      console.error("Error fetching data:", error);
-    }
+    // Load each picker independently: a 403 on one master-data endpoint must
+    // not blank out the other pickers in the SO form.
+    const results = await Promise.allSettled([
+      api.get('/ledgers?party_type=customer'),
+      api.get('/products'),
+      api.get('/sites?per_page=1000'),
+      api.get('/account-groups'),
+    ]);
+    const labels = ['customers', 'products', 'sites', 'account groups'];
+    const setters = [setCustomers, setProducts, setSites, setAccountGroups];
+    results.forEach((result, index) => {
+      if (result.status === 'fulfilled') {
+        setters[index](unwrapList(result.value));
+      } else {
+        console.error(`Error fetching ${labels[index]}:`, result.reason);
+        setters[index]([]);
+      }
+    });
   };
 
   const fetchOrders = async () => {

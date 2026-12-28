@@ -226,6 +226,7 @@ Route::prefix('v1')->group(function () {
         Route::post('purchases/orders/{id}/approve', [\App\Http\Controllers\PurchaseOrderController::class, 'approve'])->name('orders.approve');
         Route::post('purchases/orders/{id}/reject', [\App\Http\Controllers\PurchaseOrderController::class, 'reject'])->name('orders.reject');
         Route::post('purchases/orders/{id}/confirm-receipt', [\App\Http\Controllers\PurchaseOrderController::class, 'confirmReceipt'])->name('orders.confirm-receipt');
+        Route::get('purchases/orders/{id}/pdf', [\App\Http\Controllers\PurchaseOrderController::class, 'generatePDF'])->name('orders.pdf');
 
         Route::apiResource('purchases/grns', \App\Http\Controllers\GoodsReceiptNoteController::class);
         Route::apiResource('purchases/returns', \App\Http\Controllers\PurchaseReturnController::class);
@@ -516,6 +517,9 @@ Route::prefix('v1')->group(function () {
     Route::post('/buildings/{building}/amcs', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'storeAmc']);
     Route::put('/buildings/{building}/amcs/{amc}', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'updateAmc']);
     Route::delete('/buildings/{building}/amcs/{amc}', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'destroyAmc']);
+    Route::post('/buildings/{building}/amcs/{amc}/documents', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'uploadAmcDocument']);
+    Route::get('/buildings/{building}/amcs/{amc}/documents/{type}/download', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'downloadAmcDocument']);
+    Route::delete('/buildings/{building}/amcs/{amc}/documents/{type}', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'destroyAmcDocument']);
 
     // Building Site Visits, Follow-ups, Opportunities, Invoices
     Route::get('/buildings/{building}/site-visits', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'siteVisits']);

@@ -204,7 +204,7 @@ class Access
      *
      * @return array<int, string> the permission names newly granted by this pass
      */
-    public static function applyImpliedPermissions(User $user): array
+    public static function applyImpliedPermissions(User $user, bool $dryRun = false): array
     {
         if (static::isSuperAdmin($user)) {
             return [];
@@ -220,8 +220,16 @@ class Access
         $newlyGranted = [];
 
         foreach ($implied as $grantName => $triggerModules) {
-            if ($user->hasPermissionTo($grantName)) {
+            if (!static::ensurePermission($grantName)) {
                 continue;
+            }
+
+            try {
+                if ($user->hasPermissionTo($grantName)) {
+                    continue;
+                }
+            } catch (PermissionDoesNotExist $e) {
+                // ensurePermission() just created the row; continue to grant it.
             }
 
             $triggers = [];
@@ -231,8 +239,10 @@ class Access
                 }
             }
 
-            if (array_intersect($triggers, $held) && static::ensurePermission($grantName)) {
-                $user->givePermissionTo($grantName);
+            if (array_intersect($triggers, $held)) {
+                if (!$dryRun) {
+                    $user->givePermissionTo($grantName);
+                }
                 $newlyGranted[] = $grantName;
             }
         }

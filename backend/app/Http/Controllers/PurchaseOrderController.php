@@ -9,6 +9,7 @@ use App\Models\Product;
 use App\Models\PurchaseOrder;
 use App\Models\PurchaseOrderItem;
 use App\Models\ProductStock;
+use App\Services\PurchaseOrderPdfService;
 use App\Services\UnitConversionService;
 
 class PurchaseOrderController extends Controller
@@ -285,5 +286,15 @@ class PurchaseOrderController extends Controller
         $po->items()->delete();
         $po->delete();
         return response()->noContent();
+    }
+
+    public function generatePDF($id, PurchaseOrderPdfService $pdfService)
+    {
+        $this->authorize('purchase-orders.view');
+
+        $po = PurchaseOrder::findOrFail($id);
+        $pdf = $pdfService->generate($po);
+
+        return $pdf->stream("purchase-order-{$po->po_number}.pdf");
     }
 }

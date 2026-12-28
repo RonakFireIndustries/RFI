@@ -18,6 +18,9 @@ use App\Http\Resources\BuildingResource;
 use App\Traits\ApiResponse;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class BuildingDetailController extends Controller
 {
@@ -405,8 +408,83 @@ class BuildingDetailController extends Controller
     public function destroyAmc(Building $building, BuildingAmc $amc): JsonResponse
     {
         $this->authorize('buildings.delete');
+        abort_unless($amc->building_id === $building->id, 404);
+
+        foreach (array_keys(BuildingAmc::DOCUMENT_TYPES) as $type) {
+            if ($path = $amc->documentPath($type)) {
+                Storage::disk('public')->delete($path);
+            }
+        }
+
         $amc->delete();
         return $this->success('AMC deleted');
+    }
+
+    public function uploadAmcDocument(Request $request, Building $building, BuildingAmc $amc): JsonResponse
+    {
+        $this->authorize('buildings.update');
+        abort_unless($amc->building_id === $building->id, 404);
+
+        $validated = $request->validate([
+            'type' => ['required', Rule::in(array_keys(BuildingAmc::DOCUMENT_TYPES))],
+            // 500MB, matching sales documents (Laravel measures `max` in kilobytes).
+            'file' => ['required', 'file', 'max:512000'],
+        ]);
+
+        $type = $validated['type'];
+        $file = $request->file('file');
+        $path = $file->store("building-amcs/{$building->id}/{$amc->id}", 'public');
+        $oldPath = $amc->documentPath($type);
+
+        $amc->update([
+            "{$type}_path" => $path,
+            "{$type}_name" => $file->getClientOriginalName(),
+        ]);
+
+        if ($oldPath && $oldPath !== $path) {
+            Storage::disk('public')->delete($oldPath);
+        }
+
+        return $this->success(BuildingAmc::DOCUMENT_TYPES[$type] . ' uploaded', ['amc' => $amc], [], 201);
+    }
+
+    public function downloadAmcDocument(Building $building, BuildingAmc $amc, string $type): StreamedResponse
+    {
+        $this->authorize('buildings.view');
+        abort_unless($amc->building_id === $building->id, 404);
+        abort_unless(array_key_exists($type, BuildingAmc::DOCUMENT_TYPES), 404);
+
+        $path = $amc->documentPath($type);
+        abort_unless($path && Storage::disk('public')->exists($path), 404);
+
+        $name = (string) ($amc->documentName($type) ?: basename($path));
+        if (pathinfo($name, PATHINFO_EXTENSION) === '') {
+            $extension = pathinfo($path, PATHINFO_EXTENSION);
+            if ($extension !== '') {
+                $name .= '.' . $extension;
+            }
+        }
+
+        return Storage::disk('public')->download($path, $name);
+    }
+
+    public function destroyAmcDocument(Building $building, BuildingAmc $amc, string $type): JsonResponse
+    {
+        $this->authorize('buildings.update');
+        abort_unless($amc->building_id === $building->id, 404);
+        abort_unless(array_key_exists($type, BuildingAmc::DOCUMENT_TYPES), 404);
+
+        $path = $amc->documentPath($type);
+        $amc->update([
+            "{$type}_path" => null,
+            "{$type}_name" => null,
+        ]);
+
+        if ($path) {
+            Storage::disk('public')->delete($path);
+        }
+
+        return $this->success(BuildingAmc::DOCUMENT_TYPES[$type] . ' removed', ['amc' => $amc]);
     }
 
     public function statuses(): JsonResponse

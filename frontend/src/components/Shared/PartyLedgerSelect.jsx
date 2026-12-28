@@ -117,13 +117,19 @@ export default function PartyLedgerSelect({
         status: 'active',
       });
       const created = res.data?.data || res.data;
+      if (!created?.id) {
+        setCreateError(`${partyType} was created but could not be selected. Please refresh and try again.`);
+        return;
+      }
       if (onCreated) onCreated(created);
       onChange(created.id);
       setQuery(created.name || name);
       setOpen(false);
     } catch (err) {
-      const msg = err.response?.data?.message
-        || err.response?.data?.errors?.name?.[0]
+      const msg = err.response?.status === 403
+        ? `You do not have permission to create ${partyType}s (ledgers.create). Ask an admin to grant it.`
+        : err.response?.data?.errors?.name?.[0]
+        || err.response?.data?.message
         || `Failed to create ${partyType}.`;
       setCreateError(msg);
     } finally {

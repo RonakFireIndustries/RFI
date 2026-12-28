@@ -1126,7 +1126,18 @@ return [
         // full `products.view` grant. (config/access.php `boq-products`.)
         'boq-products.view' => [
             'quotations',
+            'purchase-orders',
+            'sales-orders',
         ],
+        // The PO / SO forms load their supplier, customer and drop-off site
+        // pickers from /ledgers and /sites, and offer inline "Create ..." for
+        // both. Without these grants the pickers stay empty (403 on the view
+        // permission) or inline creation fails (403 on the create permission)
+        // for users who only hold purchase-orders.* / sales-orders.*.
+        'ledgers.view' => ['purchase-orders', 'sales-orders'],
+        'ledgers.create' => ['purchase-orders', 'sales-orders'],
+        'sites.view' => ['purchase-orders', 'sales-orders'],
+        'sites.create' => ['purchase-orders', 'sales-orders'],
         // Product section / procurement-selling workflows need to pick suppliers.
         'suppliers.view' => [
             'products',
