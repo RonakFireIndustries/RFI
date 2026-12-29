@@ -194,14 +194,24 @@ const api = {
 
         return result;
       } catch (error) {
-        if (!window.navigator.onLine || error.message === 'Failed to fetch') {
-          if (!isFormData && endpoint !== '/login' && endpoint !== '/logout') {
-            const { enqueueRequest } = await import('./offlineQueue');
-            await enqueueRequest({ url: `${BASE_URL}${endpoint}`, method: 'POST', headers, body: JSON.stringify(body) });
-            return { data: { offline: true, message: 'Request queued for offline sync' }, meta: { success: true } };
-          } else if (error.message === 'Failed to fetch') {
-            throw new Error('Network error. Unable to connect to the server (or CORS issue).');
-          }
+        const isNetworkFailure = error.message === 'Failed to fetch';
+        const isOffline = !window.navigator.onLine;
+        // Time-sensitive endpoints must never be queued: a delayed replay would record the wrong time / fail validation.
+        const isQueueable =
+          !isFormData &&
+          endpoint !== '/login' &&
+          endpoint !== '/logout' &&
+          endpoint !== '/attendance/check-in' &&
+          endpoint !== '/attendance/check-out';
+
+        if (isOffline && isQueueable) {
+          const { enqueueRequest } = await import('./offlineQueue');
+          await enqueueRequest({ url: `${BASE_URL}${endpoint}`, method: 'POST', headers, body: JSON.stringify(body) });
+          return { data: { offline: true, message: 'Request queued for offline sync' }, meta: { success: true } };
+        }
+
+        if (isNetworkFailure || isOffline) {
+          throw new Error('Network error. Unable to reach the server. Please check your connection and try again.');
         }
         throw error;
       }
@@ -268,12 +278,21 @@ const api = {
 
         return result;
       } catch (error) {
-        if (!window.navigator.onLine || error.message === 'Failed to fetch') {
-          if (!isFormData) {
-            const { enqueueRequest } = await import('./offlineQueue');
-            await enqueueRequest({ url: `${BASE_URL}${endpoint}`, method: 'PUT', headers, body: JSON.stringify(body) });
-            return { data: { offline: true, message: 'Request queued for offline sync' }, meta: { success: true } };
-          }
+        const isNetworkFailure = error.message === 'Failed to fetch';
+        const isOffline = !window.navigator.onLine;
+        const isQueueable =
+          !isFormData &&
+          endpoint !== '/attendance/check-in' &&
+          endpoint !== '/attendance/check-out';
+
+        if (isOffline && isQueueable) {
+          const { enqueueRequest } = await import('./offlineQueue');
+          await enqueueRequest({ url: `${BASE_URL}${endpoint}`, method: 'PUT', headers, body: JSON.stringify(body) });
+          return { data: { offline: true, message: 'Request queued for offline sync' }, meta: { success: true } };
+        }
+
+        if (isNetworkFailure || isOffline) {
+          throw new Error('Network error. Unable to reach the server. Please check your connection and try again.');
         }
         throw error;
       }

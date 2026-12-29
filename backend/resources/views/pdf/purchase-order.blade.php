@@ -8,12 +8,12 @@
         body { font-family: 'DejaVu Sans', Arial, sans-serif; font-size: 10px; color: #333; margin: 0; padding: 0; line-height: 1.5; }
         .po-box { max-width: 190mm; margin: 0 auto; padding: 10px 15px; }
         .header-table { width: 100%; border-bottom: 2px solid #2563eb; padding-bottom: 12px; margin-bottom: 14px; }
+        .company-logo { display: block; max-height: 55px; max-width: 130px; margin-bottom: 6px; }
         .company-name { font-size: 19px; font-weight: bold; color: #2563eb; }
         .company-details { font-size: 9px; color: #555; margin-top: 3px; }
         .po-title { font-size: 26px; font-weight: bold; color: #e5e7eb; letter-spacing: 3px; text-transform: uppercase; text-align: right; }
         .po-meta { text-align: right; font-size: 9px; color: #555; margin-top: 5px; }
         .po-meta strong { color: #333; }
-        .status-badge { display: inline-block; padding: 2px 9px; border-radius: 9px; font-size: 9px; font-weight: bold; background: #dbeafe; color: #1e40af; }
         .section-title { font-size: 8px; font-weight: bold; color: #9ca3af; text-transform: uppercase; letter-spacing: 1px; margin-bottom: 4px; }
         .party-table { width: 100%; margin-bottom: 16px; }
         .party-table td { vertical-align: top; width: 50%; }
@@ -53,6 +53,9 @@
         <table class="header-table">
             <tr>
                 <td style="width: 60%;">
+                    @if(!empty($company_logo) && file_exists($company_logo))
+                        <img src="{{ $company_logo }}" alt="Company Logo" class="company-logo">
+                    @endif
                     <div class="company-name">{{ $company->company_name ?? 'RFI Global ERP' }}</div>
                     @if($company && $company->address)
                         <div class="company-details">{{ $company->address }}</div>
@@ -63,16 +66,12 @@
                     @if($company && ($company->contact_email || $company->contact_phone))
                         <div class="company-details">{{ $company->contact_email }} @if($company->contact_phone) | {{ $company->contact_phone }} @endif</div>
                     @endif
-                    @if($company && $company->website)
-                        <div class="company-details">{{ $company->website }}</div>
-                    @endif
                 </td>
                 <td style="width: 40%;">
                     <div class="po-title">Purchase Order</div>
                     <div class="po-meta">
                         <strong>#{{ $order->po_number }}</strong><br>
-                        Date: {{ $order->created_at?->format('d M, Y') }}<br>
-                        Status: <span class="status-badge">{{ $order->status }}</span>
+                        Date: {{ $order->created_at?->format('d M, Y') }}
                     </div>
                 </td>
             </tr>
@@ -113,9 +112,6 @@
                     @endif
                     @if($site && $site->email)
                         <div class="party-detail">{{ $site->email }}</div>
-                    @endif
-                    @if($site && $site->code)
-                        <div class="gst-badge">Site Code: {{ $site->code }}</div>
                     @endif
                 </td>
             </tr>
