@@ -16,7 +16,7 @@ class CompanySettingSeeder extends Seeder
             'vat_number' => 'VAT-12345678',
             'tax_registration_number' => 'PAN-AAAAA1234A',
             'contact_email' => 'finance@rfiglobal.com',
-            'contact_phone' => '+91 22 4123 4567',
+            'contact_phone' => '7045882206',
             'website' => 'www.rfiglobal.com',
             'bank_name' => 'State Bank of India',
             'bank_account_name' => 'RFI Global ERP Solutions Pvt. Ltd.',

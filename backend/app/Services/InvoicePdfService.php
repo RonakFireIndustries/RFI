@@ -18,6 +18,7 @@ class InvoicePdfService
             'customer' => $invoice->customerLedger,
             'items' => $invoice->items,
             'company' => $company,
+            'company_phone' => $company?->contact_phone ?: config('company.contact_phone'),
             'bank_details' => $company && $company->bank_name ? [
                 'bank_name' => $company->bank_name,
                 'account_name' => $company->bank_account_name,

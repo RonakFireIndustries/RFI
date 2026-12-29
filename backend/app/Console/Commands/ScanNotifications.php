@@ -22,17 +22,20 @@ use Illuminate\Support\Facades\Log;
  * condition that persists day after day does not stack copies on top of an
  * unread alert, but does re-alert once the previous one is acknowledged.
  *
- * Scheduled from routes/console.php.
+ * Run daily by the scheduler (routes/console.php) or, on hosts without cron
+ * such as BigRock, once per day by App\Services\DailyNotificationScan on
+ * authenticated API traffic / the token-protected URL-cron endpoint.
  */
 class ScanNotifications extends Command
 {
     protected $signature = 'notifications:scan';
 
-    protected $description = 'Emit proactive notifications: due and overdue follow-ups, overdue invoices, low stock, expiring AMCs and documents, low leave balances, missing attendance.';
+    protected $description = 'Emit proactive notifications: due and overdue follow-ups, overdue invoices, low stock, expiring and upcoming-service AMCs, expiring documents, low leave balances, missing attendance.';
 
     public function handle(): int
     {
         $expiryDays = (int) config('notifications.schedule.expiry_days', 30);
+        $amcServiceDays = (int) config('notifications.schedule.amc_service_reminder_days', 5);
 
         $checks = [
             'due-today follow-ups' => fn () => $this->followUps(dueToday: true),
@@ -40,6 +43,7 @@ class ScanNotifications extends Command
             'overdue invoices' => fn () => $this->overdueInvoices(),
             'low stock' => fn () => $this->lowStock(),
             'expiring AMCs' => fn () => $this->expiringAmcs($expiryDays),
+            'upcoming AMC services' => fn () => $this->upcomingAmcServices($amcServiceDays),
             'expiring documents' => fn () => $this->expiringDocuments($expiryDays),
             'low leave balances' => fn () => $this->lowLeaveBalances(),
             'missing attendance' => fn () => $this->missingAttendance(),
@@ -159,6 +163,42 @@ class ScanNotifications extends Command
                 'building' => $amc->building?->name ?? 'a building',
                 'end_date' => Carbon::parse($amc->end_date)->format('d M Y'),
             ])->count();
+        }
+
+        return $sent;
+    }
+
+    /**
+     * Remind 5 days ahead of an AMC's next service date.
+     *
+     * The whole lead window up to `next_service_date` is scanned rather than
+     * one exact day, so a missed scheduler run or a recently entered date
+     * still produces the reminder. Dedupe includes the service date, so it
+     * fires once per service and re-arms when the date moves to the next cycle.
+     */
+    private function upcomingAmcServices(int $days): int
+    {
+        $sent = 0;
+        $today = Carbon::today();
+        $limit = $today->copy()->addDays($days);
+
+        $amcs = BuildingAmc::query()
+            ->whereNotNull('next_service_date')
+            ->whereDate('next_service_date', '>=', $today)
+            ->whereDate('next_service_date', '<=', $limit)
+            ->where(fn ($query) => $query->whereNull('status')->orWhere('status', '!=', 'Expired'))
+            ->with('building')
+            ->get();
+
+        foreach ($amcs as $amc) {
+            $serviceDate = Carbon::parse($amc->next_service_date);
+
+            $sent += NotificationService::notify('amc.service_due', [
+                'id' => $amc->building_id ?? $amc->id,
+                'building' => $amc->building?->name ?? 'a building',
+                'vendor' => $amc->vendor_name ?: 'AMC',
+                'service_date' => $serviceDate->format('d M Y'),
+            ], null, null, null, "amc.service_due:{$amc->id}:" . $serviceDate->toDateString())->count();
         }
 
         return $sent;

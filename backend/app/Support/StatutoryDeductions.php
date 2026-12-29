@@ -7,8 +7,8 @@ use App\Models\SalaryStructure;
 /**
  * Indian statutory salary deductions (employee share only).
  *
- *   PF   - 12% of Basic, applied to at most the EPF wage ceiling (₹15,000),
- *          which caps the monthly deduction at ₹1,800.
+ *   PF   - 12% of Basic salary, applied only when Basic salary is between
+ *          ₹15,000 and ₹25,000 (inclusive). Outside this range PF is ₹0.
  *   ESIC - 0.75% of monthly gross, charged only while the gross wage stays at
  *          or below the ESIC ceiling (₹21,000). Statutory rounding is upwards
  *          to the next rupee.
@@ -21,8 +21,9 @@ class StatutoryDeductions
     /** Employee Provident Fund rate. */
     public const PF_RATE = 0.12;
 
-    /** EPF wage ceiling; the 12% applies to at most this much Basic. */
-    public const PF_WAGE_CEILING = 15000.0;
+    /** PF applies only when Basic salary is within this inclusive range. */
+    public const PF_MIN_BASIC = 15000.0;
+    public const PF_MAX_BASIC = 25000.0;
 
     /** Employee ESIC rate. */
     public const ESIC_EMPLOYEE_RATE = 0.0075;
@@ -47,12 +48,16 @@ class StatutoryDeductions
             + (float) $structure->other_earnings;
     }
 
-    /** PF on Basic, capped at the EPF wage ceiling. */
+    /** PF on Basic: 12% of Basic salary, only when Basic is between ₹15,000 and ₹25,000 (inclusive). */
     public static function pf(float $basicSalary): float
     {
-        $wage = min(max($basicSalary, 0.0), self::PF_WAGE_CEILING);
+        $basic = max($basicSalary, 0.0);
 
-        return round($wage * self::PF_RATE, 2);
+        if ($basic < self::PF_MIN_BASIC || $basic > self::PF_MAX_BASIC) {
+            return 0.0;
+        }
+
+        return round($basic * self::PF_RATE, 2);
     }
 
     /** ESIC on gross, zero above the ceiling, rounded up to the next rupee. */

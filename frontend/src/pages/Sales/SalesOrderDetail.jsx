@@ -6,6 +6,7 @@ import { useAuthStore } from '../../store/authStore';
 import { usePriceVisibility } from '../../hooks/usePriceVisibility';
 import LegacyDocumentsNotice from '../../components/LegacyDocumentsNotice';
 import { LEGACY_SALES_ORDERS_READONLY } from '../../config/legacyDocuments';
+import { COMPANY_CONTACT } from '../../config/company';
 import ActivityLogTimeline from '../../components/Activity/ActivityLogTimeline';
 
 export default function SalesOrderDetail() {
@@ -252,6 +253,10 @@ export default function SalesOrderDetail() {
 
       <div className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
         <div className="p-6 sm:p-8">
+          <div className="hidden print:flex items-center justify-between mb-6 pb-3 border-b border-gray-200 text-xs text-gray-600">
+            <span className="font-bold uppercase tracking-wider text-blue-600">Sales Order {order.so_number}</span>
+            <span>Company Phone: {COMPANY_CONTACT.phone}</span>
+          </div>
           <div className="flex flex-col sm:flex-row justify-between gap-6 mb-8 pb-6 border-b border-gray-200">
             <div>
               <p className="text-xs font-bold text-gray-400 uppercase tracking-wider mb-2">Customer</p>

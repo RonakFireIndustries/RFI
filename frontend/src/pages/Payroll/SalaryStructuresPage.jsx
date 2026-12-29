@@ -8,11 +8,12 @@ const fmtDate = (d) => formatDate(d, '--');
 const toDateInput = (d) => d ? new Date(d).toISOString().split('T')[0] : '';
 
 // Statutory rule, mirrored from App\Support\StatutoryDeductions on the backend.
-// PF  = 12% of Basic, capped at the EPF wage ceiling of ₹15,000 (max ₹1,800).
+// PF  = 12% of Basic, only when Basic salary is between ₹15,000 and ₹25,000 (inclusive).
 // ESIC = 0.75% of monthly gross, only while gross stays at or below ₹21,000,
 //        rounded up to the next rupee.
 const PF_RATE = 0.12;
-const PF_WAGE_CEILING = 15000;
+const PF_MIN_BASIC = 15000;
+const PF_MAX_BASIC = 25000;
 const ESIC_RATE = 0.0075;
 const ESIC_WAGE_CEILING = 21000;
 
@@ -46,7 +47,11 @@ const monthlyGross = (form) => num(form.basic_salary) + num(form.hra) + num(form
   + num(form.medical_allowance) + num(form.special_allowance) + num(form.site_allowance)
   + num(form.travel_allowance) + num(form.food_allowance) + num(form.other_allowance);
 
-const autoPf = (form) => Math.round(Math.min(num(form.basic_salary), PF_WAGE_CEILING) * PF_RATE * 100) / 100;
+const autoPf = (form) => {
+  const basic = Math.max(num(form.basic_salary), 0);
+  if (basic < PF_MIN_BASIC || basic > PF_MAX_BASIC) return 0;
+  return Math.round(basic * PF_RATE * 100) / 100;
+};
 
 const autoEsic = (form) => {
   const gross = monthlyGross(form);
@@ -299,7 +304,7 @@ const SalaryStructuresPage = () => {
                 <span>
                   Calculate PF &amp; ESIC automatically
                   <span className="block text-xs text-gray-500">
-                    PF = 12% of Basic (max ₹1,800 at the ₹15,000 ceiling). ESIC = 0.75% of gross while gross ≤ ₹21,000.
+                    PF = 12% of Basic only when Basic is between ₹15,000 and ₹25,000. ESIC = 0.75% of gross while gross ≤ ₹21,000.
                     Untick to enter your own amounts.
                   </span>
                 </span>

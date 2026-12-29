@@ -97,8 +97,8 @@ class PayrollCalculationService
 
         // 2. Deductions.
         //    PF and ESIC are either derived from the statutory rule (12% of
-        //    Basic capped at the EPF wage ceiling, 0.75% of gross while the
-        //    employee stays under the ESIC ceiling) or taken from the manually
+        //    Basic only when Basic is between ₹15,000 and ₹25,000, 0.75% of gross
+        //    while the employee stays under the ESIC ceiling) or taken from the manually
         //    configured amounts when auto-calc is switched off for this
         //    structure. Either way they are charged in full - attendance has
         //    already reduced the earnings above.

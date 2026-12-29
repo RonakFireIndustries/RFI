@@ -63,8 +63,8 @@
                     @if($company && $company->gst_number)
                         <div class="company-details">GST: {{ $company->gst_number }}</div>
                     @endif
-                    @if($company && ($company->contact_email || $company->contact_phone))
-                        <div class="company-details">{{ $company->contact_email }} @if($company->contact_phone) | {{ $company->contact_phone }} @endif</div>
+                    @if(($company && $company->contact_email) || $company_phone)
+                        <div class="company-details">{{ collect([$company?->contact_email, $company_phone])->filter()->implode(' | ') }}</div>
                     @endif
                 </td>
                 <td style="width: 40%;">

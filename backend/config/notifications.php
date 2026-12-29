@@ -524,6 +524,16 @@ return [
             'dedupe'     => true,
         ],
 
+        'amc.service_due' => [
+            'module'     => 'Compliance',
+            'severity'   => 'warning',
+            'title'      => 'AMC service due soon',
+            'message'    => 'The :vendor service for :building is due on :service_date.',
+            'permission' => 'buildings.view',
+            'link'       => '/dashboard/buildings/:id',
+            'dedupe'     => true,
+        ],
+
         'extinguisher.status_changed' => [
             'module'     => 'Compliance',
             'severity'   => 'warning',
@@ -614,8 +624,15 @@ return [
     |
     */
     'schedule' => [
-        'scan_at'       => '09:00',
-        'dedupe_hours'  => 168,
-        'expiry_days'   => 30,
+        'scan_at'                   => '09:00',
+        'dedupe_hours'              => 168,
+        'expiry_days'               => 30,
+        'amc_service_reminder_days' => 5,
+
+        // Hosts without `php artisan schedule:run` (e.g. BigRock shared hosting)
+        // still get the daily scan through authenticated API traffic.
+        'auto_scan_enabled' => env('NOTIFICATION_AUTO_SCAN', true),
+        // Optional token for the URL-cron endpoint /api/v1/notifications/daily-scan.
+        'cron_token'        => env('NOTIFICATION_SCAN_TOKEN'),
     ],
 ];

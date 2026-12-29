@@ -36,9 +36,6 @@ export const buildingDetailService = {
   createAmc: async (buildingId, payload) => unwrapItem((await api.post(`/buildings/${buildingId}/amcs`, payload)).data),
   updateAmc: async (buildingId, amcId, payload) => unwrapItem((await api.put(`/buildings/${buildingId}/amcs/${amcId}`, payload)).data),
   removeAmc: async (buildingId, amcId) => api.delete(`/buildings/${buildingId}/amcs/${amcId}`),
-  uploadAmcDocument: async (buildingId, amcId, formData, options) => unwrapItem((await api.upload(`/buildings/${buildingId}/amcs/${amcId}/documents`, formData, options)).data),
-  removeAmcDocument: async (buildingId, amcId, type) => unwrapItem((await api.delete(`/buildings/${buildingId}/amcs/${amcId}/documents/${type}`)).data),
-  amcDocumentUrl: (buildingId, amcId, type) => `/api/v1/buildings/${buildingId}/amcs/${amcId}/documents/${type}/download`,
 
   getStatuses: async () => unwrapList((await api.get('/building-statuses')).data),
   assignStatus: async (buildingId, statusId) => unwrapItem((await api.post(`/buildings/${buildingId}/statuses`, { building_status_id: statusId })).data),

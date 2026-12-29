@@ -28,6 +28,7 @@ class PurchaseOrderPdfService
             'site' => $order->site,
             'items' => $order->items,
             'company' => $company,
+            'company_phone' => $company?->contact_phone ?: config('company.contact_phone'),
             // JPEG (white background) so DomPDF can embed it without the GD extension.
             'company_logo' => public_path('company-logo.jpg'),
             'subtotal' => $subtotal,

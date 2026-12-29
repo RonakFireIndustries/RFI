@@ -23,6 +23,7 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->api(append: [
             \App\Http\Middleware\ApiResponseWrapper::class,
             \App\Http\Middleware\SecurityHeaders::class,
+            \App\Http\Middleware\RunDailyNotificationScan::class,
         ]);
 
         $middleware->validateCsrfTokens(except: [

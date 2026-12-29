@@ -50,7 +50,12 @@ Route::prefix('v1')->group(function () {
     Route::post('/login', [\App\Http\Controllers\Api\V1\AuthController::class, 'login'])->middleware('throttle:login');
     Route::post('/forgot-password', [\App\Http\Controllers\Api\V1\PasswordResetController::class, 'sendResetLinkEmail'])->middleware('throttle:login');
     Route::post('/reset-password', [\App\Http\Controllers\Api\V1\PasswordResetController::class, 'reset'])->middleware('throttle:login');
-    
+
+    // Scheduler-free daily notification scan for hosts without `schedule:run`
+    // (BigRock). Token comes from NOTIFICATION_SCAN_TOKEN in .env.
+    Route::get('/notifications/daily-scan', [\App\Http\Controllers\Api\V1\DailyNotificationScanController::class, '__invoke'])
+        ->middleware('throttle:6,1');
+
     Route::get('/test', [TestController::class, 'test'])->middleware('role:Admin');
 
     Route::middleware(['auth:sanctum', 'throttle:api'])->group(function () {
@@ -517,9 +522,6 @@ Route::prefix('v1')->group(function () {
     Route::post('/buildings/{building}/amcs', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'storeAmc']);
     Route::put('/buildings/{building}/amcs/{amc}', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'updateAmc']);
     Route::delete('/buildings/{building}/amcs/{amc}', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'destroyAmc']);
-    Route::post('/buildings/{building}/amcs/{amc}/documents', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'uploadAmcDocument']);
-    Route::get('/buildings/{building}/amcs/{amc}/documents/{type}/download', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'downloadAmcDocument']);
-    Route::delete('/buildings/{building}/amcs/{amc}/documents/{type}', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'destroyAmcDocument']);
 
     // Building Site Visits, Follow-ups, Opportunities, Invoices
     Route::get('/buildings/{building}/site-visits', [\App\Http\Controllers\Api\V1\BuildingDetailController::class, 'siteVisits']);
