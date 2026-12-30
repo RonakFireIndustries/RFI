@@ -36,7 +36,11 @@ return [
         '#^http://172\\.(1[6-9]|2\\d|3[0-1])\\.\\d+\\.\\d+(:\d+)?$#',
     ],
 
-    'allowed_headers' => ['Content-Type', 'Authorization', 'X-Requested-With', 'Accept', 'Origin'],
+    // Reflect Access-Control-Request-Headers (Fruitcake's '*' behaviour) so custom
+    // headers like X-Activity-Client-Buffered from the activity-log buffer never
+    // break preflight when the frontend adds a new header.
+    // Origins stay explicit because supports_credentials is true.
+    'allowed_headers' => ['*'],
 
     'exposed_headers' => [],
 

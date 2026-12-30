@@ -5,12 +5,22 @@
 
     RewriteEngine On
 
-    # Handle CORS Preflight at Apache level
+    # Handle CORS Preflight at Apache level.
+    # Capture the headers the browser asks for and reflect them back, so new
+    # custom headers (e.g. X-Activity-Client-Buffered) don't need another CORS fix.
+    <IfModule mod_rewrite.c>
+        RewriteCond %{HTTP:Access-Control-Request-Headers} ^(.+)$
+        RewriteRule ^ - [E=AC_REQUEST_HEADERS:%1]
+    </IfModule>
     <IfModule mod_headers.c>
         Header always set Access-Control-Allow-Origin "https://www.rfi.ronakfire.com"
-        Header always set Access-Control-Allow-Methods "GET, POST, PUT, DELETE, OPTIONS"
-        Header always set Access-Control-Allow-Headers "Origin, Content-Type, Accept, Authorization, X-Requested-With, X-XSRF-TOKEN"
+        Header always set Access-Control-Allow-Methods "GET, POST, PUT, PATCH, DELETE, OPTIONS"
+        Header always set Access-Control-Allow-Headers "Origin, Content-Type, Accept, Authorization, X-Requested-With, X-XSRF-TOKEN, X-Activity-Client-Buffered"
+        Header always set Access-Control-Allow-Headers "%{AC_REQUEST_HEADERS}e" env=AC_REQUEST_HEADERS
         Header always set Access-Control-Allow-Credentials "true"
+        Header always merge Vary "Origin"
+        Header always merge Vary "Access-Control-Request-Method"
+        Header always merge Vary "Access-Control-Request-Headers"
     </IfModule>
     RewriteCond %{REQUEST_METHOD} OPTIONS
     RewriteRule ^(.*)$ $1 [R=200,L]
