@@ -9,7 +9,7 @@ class BuildingService
 {
     public function listBuildings(array $filters = [], $perPage = 15)
     {
-        $query = Building::with('site', 'fireSystemsConfig');
+        $query = Building::with('site', 'fireSystemsConfig', 'createdBy.employee');
 
         if (isset($filters['search'])) {
             $query->where(function ($q) use ($filters) {

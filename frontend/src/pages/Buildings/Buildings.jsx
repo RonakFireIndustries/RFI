@@ -797,7 +797,8 @@ export default function Buildings() {
                 <div className="flex justify-between items-start mb-4">
                   <div>
                     <h3 className="text-lg font-bold text-gray-900 leading-tight">{b.name}</h3>
-                    {b.plot_no && <span className="text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md">Plot: {b.plot_no}</span>}
+                    <div className="text-xs text-gray-500 mt-1">Created by : {b.created_by_name || 'Unknown'}</div>
+                    {b.plot_no && <span className="inline-block mt-1 text-[10px] font-bold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-md">Plot: {b.plot_no}</span>}
                   </div>
                   <div className="flex flex-col items-end gap-1">
                     <span className={`px-2.5 py-1 rounded-full text-xs font-bold ${b.status === 'Active' ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-600'}`}>{b.status}</span>

@@ -247,6 +247,7 @@ export default function BuildingDetail() {
           <div>
             <h1 className="text-2xl font-bold text-gray-900">{building.name}</h1>
             <p className="text-sm text-gray-500 flex items-center gap-1"><MapPin className="w-3 h-3" />{building.address || ''} {building.city || ''}</p>
+            <p className="text-xs text-gray-500 mt-0.5">Created by : {building.created_by_name || 'Unknown'}</p>
           </div>
         </div>
         <div className="flex gap-2">

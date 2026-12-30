@@ -51,6 +51,7 @@ class BuildingController extends Controller
         $this->authorize('buildings.create');
 
         $data = $request->validated();
+        $data['created_by'] = $request->user()?->id;
         if ($request->hasFile('noc_file')) {
             $data['noc_file_path'] = $request->file('noc_file')->store('building-noc', 'public');
         }
@@ -67,7 +68,7 @@ class BuildingController extends Controller
     {
         $this->authorize('buildings.view');
 
-        $building->load('site', 'fireSystemsConfig');
+        $building->load('site', 'fireSystemsConfig', 'createdBy.employee');
 
         return $this->success('Building retrieved successfully', [
             'building' => new BuildingResource($building)

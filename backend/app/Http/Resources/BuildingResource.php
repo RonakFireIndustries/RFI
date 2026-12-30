@@ -58,6 +58,8 @@ class BuildingResource extends JsonResource
             'refuge_floors' => $this->refuge_floors,
             'site_id' => $this->site_id,
             'site' => $this->whenLoaded('site'),
+            'created_by' => $this->created_by,
+            'created_by_name' => $this->createdBy?->name ?: $this->createdBy?->employee?->full_name,
             'converted_at' => $this->converted_at?->format('Y-m-d H:i:s'),
             'converted_site_name' => $this->converted_site_name,
             'is_converted' => (bool) $this->converted_at,

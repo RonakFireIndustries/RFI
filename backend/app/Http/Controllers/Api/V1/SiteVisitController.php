@@ -72,6 +72,7 @@ class SiteVisitController extends Controller
                 $building = Building::create([
                     'name' => $buildingName,
                     'status' => 'Active',
+                    'created_by' => $request->user()?->id,
                 ]);
             }
 

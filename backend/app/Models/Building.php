@@ -26,7 +26,7 @@ class Building extends Model
         'architect_name', 'architect_contact',
         'pmc_consultant_name', 'pmc_consultant_contact',
         'provisional_noc', 'provisional_noc_details', 'noc_file_path',
-        'site_id', 'status',
+        'site_id', 'status', 'created_by',
         'converted_at', 'converted_site_name',
         'construction_year', 'occupancy_certificate_year', 'fire_noc_status',
         'basement_levels', 'terrace_available', 'refuge_floors',
@@ -65,6 +65,11 @@ class Building extends Model
     public function site(): BelongsTo
     {
         return $this->belongsTo(Site::class);
+    }
+
+    public function createdBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'created_by');
     }
 
     public function wings(): HasMany
