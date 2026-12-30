@@ -166,8 +166,15 @@ class AttendanceService
 
             if ($now->greaterThan($lateEnd) && $lateThreshold > 0) {
                 $isLate = true;
-                $lateMinutes = $now->diffInMinutes($shiftStart);
+                $lateMinutes = (int) round($now->diffInMinutes($shiftStart));
                 $status = 'Late';
+            }
+
+            // Never store a negative "late" value (can happen with bad shift config/time drift).
+            if ($lateMinutes !== null && $lateMinutes < 0) {
+                $isLate = false;
+                $lateMinutes = null;
+                $status = 'Present';
             }
         }
 
