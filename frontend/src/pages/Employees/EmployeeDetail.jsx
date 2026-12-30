@@ -851,7 +851,15 @@ export default function EmployeeDetail() {
                       const m = Math.round((Number(val) - h) * 60);
                       return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
                     }},
-                    { header: 'Status', accessorKey: 'status' },
+                    { header: 'Status', cell: ({ row }) => {
+                      const rec = row.original || {};
+                      const mins = Number(rec.late_minutes);
+                      const isEarly = mins < 0;
+                      const raw = rec.status || '-';
+                      if (isEarly) return `Early (${Math.abs(mins).toFixed(2).replace(/\.00$/, '')}m)`;
+                      if (rec.is_late && mins > 0) return `Late (${mins.toFixed(2).replace(/\.00$/, '')}m)`;
+                      return raw;
+                    }},
                     { header: 'Site', cell: ({ row }) => row.original.site?.name || '-' }
                   ]} 
                   data={attendances} 

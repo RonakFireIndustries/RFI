@@ -32,7 +32,10 @@ class AttendanceController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $this->authorize('attendance.view');
+        $user = $request->user();
+        if (!$user || !$user->isAttendanceCorrector()) {
+            $this->authorize('attendance.view');
+        }
 
         $filters = $request->only([
             'employee_id', 'date', 'status', 'site_id', 'shift_id',
@@ -71,7 +74,10 @@ class AttendanceController extends Controller
 
     public function update(UpdateAttendanceRequest $request, Attendance $attendance): JsonResponse
     {
-        $this->authorize('attendance.update');
+        $user = $request->user();
+        if (!$user || !$user->isAttendanceCorrector()) {
+            $this->authorize('attendance.update');
+        }
 
         $attendance = $this->attendanceService->updateAttendance($attendance, $request->validated());
 

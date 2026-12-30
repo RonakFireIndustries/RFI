@@ -457,19 +457,25 @@ export default function Attendance() {
                 const checkIn = formatDate(log.check_in);
                 const checkOut = formatDate(log.check_out);
                 const hours = calculateHours(log.check_in, log.check_out);
+                const lateMinutesNum = Number(log.late_minutes);
+                const isEarly = lateMinutesNum < 0;
+                const isActuallyLate = log.is_late && lateMinutesNum > 0;
+                const rawStatus = (log.status || 'unknown');
+                const displayStatus = isEarly ? 'Early' : (rawStatus === 'Half Day' ? 'Late' : rawStatus);
+                const effectiveStatus = displayStatus.toLowerCase();
 
                 let statusBg = 'bg-muted';
                 let statusText = 'text-muted-foreground';
-                if (log.status.toLowerCase() === 'present') {
+                if (effectiveStatus === 'present' || effectiveStatus === 'early') {
                   statusBg = 'bg-success/10';
                   statusText = 'text-success';
-                } else if (log.status.toLowerCase() === 'late') {
+                } else if (effectiveStatus === 'late') {
                   statusBg = 'bg-warning/10';
                   statusText = 'text-warning';
-                } else if (log.status.toLowerCase() === 'half day') {
+                } else if (effectiveStatus === 'half day') {
                   statusBg = 'bg-warning/10';
                   statusText = 'text-warning';
-                } else if (['absent', 'leave'].includes(log.status.toLowerCase())) {
+                } else if (['absent', 'leave'].includes(effectiveStatus)) {
                   statusBg = 'bg-destructive/10';
                   statusText = 'text-destructive';
                 }
@@ -521,9 +527,9 @@ export default function Attendance() {
                       <td className="p-4 text-sm font-bold text-foreground">{hours}</td>
                       <td className="p-4 text-right pr-6">
                         <span className={`inline-block px-3 py-1 rounded text-xs font-bold capitalize ${statusBg} ${statusText}`}>
-                          {log.status === 'Half Day' ? 'Late' : (log.status || 'unknown')}
-                          {Number(log.late_minutes) > 0 ? ` (${log.late_minutes}m late)` : ''}
-                          {Number(log.late_minutes) < 0 ? ` (${Math.abs(Number(log.late_minutes))}m early)` : ''}
+                          {displayStatus}
+                          {Number(log.late_minutes) > 0 ? ` (${Number(log.late_minutes).toFixed(2).replace(/\.00$/, '')}m)` : ''}
+                          {Number(log.late_minutes) < 0 ? ` (${Math.abs(Number(log.late_minutes)).toFixed(2).replace(/\.00$/, '')}m)` : ''}
                         </span>
                       </td>
                     </tr>
@@ -557,18 +563,20 @@ export default function Attendance() {
                                     .sort((a, b) => a.date < b.date ? 1 : -1)
                                     .map(rec => {
                                       const locVerified = rec.location_verified;
+                                      const rLateMinutesNum = Number(rec.late_minutes);
+                                      const rIsEarly = rLateMinutesNum < 0;
+                                      const rRawStatus = rec.status || 'unknown';
+                                      const rDisplayStatus = rIsEarly ? 'Early' : (rRawStatus === 'Half Day' ? 'Late' : rRawStatus);
+                                      const rEffectiveStatus = rDisplayStatus.toLowerCase();
                                       let rStatusBg = 'bg-muted';
                                       let rStatusText = 'text-muted-foreground';
-                                      if (rec.status.toLowerCase() === 'present') {
+                                      if (rEffectiveStatus === 'present' || rEffectiveStatus === 'early') {
                                         rStatusBg = 'bg-success/10';
                                         rStatusText = 'text-success';
-                                      } else if (rec.status.toLowerCase() === 'late') {
+                                      } else if (rEffectiveStatus === 'late' || rEffectiveStatus === 'half day') {
                                         rStatusBg = 'bg-warning/10';
                                         rStatusText = 'text-warning';
-                                      } else if (rec.status.toLowerCase() === 'half day') {
-                                        rStatusBg = 'bg-warning/10';
-                                        rStatusText = 'text-warning';
-                                      } else if (['absent', 'leave'].includes(rec.status.toLowerCase())) {
+                                      } else if (['absent', 'leave'].includes(rEffectiveStatus)) {
                                         rStatusBg = 'bg-destructive/10';
                                         rStatusText = 'text-destructive';
                                       }
@@ -592,9 +600,9 @@ export default function Attendance() {
                                           <td className="p-2 text-sm font-bold text-foreground">{calculateHours(rec.check_in, rec.check_out)}</td>
                                           <td className="p-2">
                                             <span className={`inline-block px-2 py-0.5 rounded text-xs font-bold capitalize ${rStatusBg} ${rStatusText}`}>
-                                              {rec.status === 'Half Day' ? 'Late' : (rec.status || 'unknown')}
-                                              {Number(rec.late_minutes) > 0 ? ` (${rec.late_minutes}m late)` : ''}
-                                              {Number(rec.late_minutes) < 0 ? ` (${Math.abs(Number(rec.late_minutes))}m early)` : ''}
+                                              {rDisplayStatus}
+                                              {rLateMinutesNum > 0 ? ` (${rLateMinutesNum.toFixed(2).replace(/\.00$/, '')}m)` : ''}
+                                              {rLateMinutesNum < 0 ? ` (${Math.abs(rLateMinutesNum).toFixed(2).replace(/\.00$/, '')}m)` : ''}
                                             </span>
                                           </td>
                                           <td className="p-2 text-right pr-0 text-xs text-muted-foreground">

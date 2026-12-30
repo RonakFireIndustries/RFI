@@ -81,6 +81,17 @@ class AttendanceService
             $data['check_in'] = $checkIn;
             $data['check_out'] = $checkOut;
             $this->calculateHours($data);
+        } elseif (array_key_exists('check_out', $data) && $data['check_out'] === null) {
+            // Clearing checkout: reset computed hours.
+            $data['working_hours'] = null;
+            $data['overtime_hours'] = 0;
+            $data['overtime'] = false;
+        }
+
+        // Recompute late/early status when check-in changes, unless the caller explicitly set status.
+        $statusExplicit = array_key_exists('status', $data) && $data['status'] !== null && $data['status'] !== '';
+        if (!$statusExplicit && (array_key_exists('check_in', $data) || array_key_exists('date', $data))) {
+            $this->recalculateLateStatus($attendance, $data, $checkIn);
         }
 
         // A human-supplied check-out supersedes an auto-generated one.
@@ -93,6 +104,50 @@ class AttendanceService
 
         $attendance->update($data);
         return $attendance->fresh(['employee', 'site', 'checkoutSite', 'shift']);
+    }
+
+    /**
+     * Recompute is_late / late_minutes / status from check-in vs shift start.
+     * Used by manual corrections so edited times don't leave stale "Late" flags.
+     */
+    protected function recalculateLateStatus(Attendance $attendance, array &$data, $checkIn): void
+    {
+        if (!$checkIn) {
+            return;
+        }
+
+        $attendance->loadMissing('employee.employeeShifts', 'shift');
+        $shift = $attendance->shift;
+        if (!$shift && $attendance->employee) {
+            $employeeShift = $attendance->employee->employeeShifts()->first();
+            if ($employeeShift) {
+                $shift = Shift::find($employeeShift->shift_id);
+            }
+        }
+        if (!$shift) {
+            $shift = Shift::where('status', 'Active')->first();
+        }
+        if (!$shift || !$shift->start_time) {
+            return;
+        }
+
+        $checkInCarbon = Carbon::parse($checkIn);
+        $dateStr = $data['date'] ?? ($attendance->date ? Carbon::parse($attendance->date)->toDateString() : $checkInCarbon->toDateString());
+        $shiftStart = Carbon::parse($dateStr . ' ' . $shift->start_time);
+        $lateThreshold = $shift->late_threshold ?? 0;
+        $lateEnd = $shiftStart->copy()->addMinutes($lateThreshold);
+
+        $isLate = $lateThreshold > 0 && $checkInCarbon->greaterThan($lateEnd);
+        $data['is_late'] = $isLate;
+        $data['late_minutes'] = $isLate ? (int) round($checkInCarbon->diffInMinutes($shiftStart)) : null;
+        $data['status'] = $isLate ? 'Late' : 'Present';
+
+        // Guard: never persist a negative "late" value.
+        if (($data['late_minutes'] ?? 0) < 0) {
+            $data['is_late'] = false;
+            $data['late_minutes'] = null;
+            $data['status'] = 'Present';
+        }
     }
 
     /**

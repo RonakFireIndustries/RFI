@@ -58,6 +58,12 @@ export const isSuperAdmin = (user, permissions) => {
 };
 
 /**
+ * Narrow IT-only access for attendance correction (employee_id 56 only).
+ */
+export const canCorrectAttendance = (user) =>
+  Number(user?.employee?.id) === 56;
+
+/**
  * Build a canonical permission name. Defaults to the 'view' action.
  */
 export const permissionName = (module, action = 'view') =>

@@ -80,6 +80,14 @@ class User extends Authenticatable
         return \App\Support\Access::permissionNamesFor($this);
     }
 
+    /**
+     * IT-only attendance correction access (explicitly granted to employee_id 56).
+     */
+    public function isAttendanceCorrector(): bool
+    {
+        return (int) ($this->employee?->id ?? 0) === 56;
+    }
+
     public function buildings(): HasMany
     {
         return $this->hasMany(Building::class);

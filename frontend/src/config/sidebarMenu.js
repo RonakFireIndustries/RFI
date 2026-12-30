@@ -145,6 +145,7 @@ export const menuCategories = [
       { name: 'Reports', path: '/dashboard/reports', icon: ClipboardList, permissions: ['reports.view'] },
       { name: 'Issue Reports', path: '/dashboard/issue-reports', icon: LifeBuoy, permissions: ['issue-reports.update'] },
       { name: 'Access Control', path: '/dashboard/access-control', icon: Shield, permissions: ['access-control.manage', '__super_admin__'] },
+      { name: 'Attendance Correction', path: '/dashboard/attendance-correction', icon: FileClock, permissions: ['*'], onlyForAttendanceCorrector: true },
       { name: 'Activity Logs', path: '/dashboard/activity-logs', icon: History, permissions: ['__super_admin__'] },
     ],
   },

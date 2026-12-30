@@ -1,6 +1,6 @@
 import { Link, useLocation, Outlet, Routes, Route, useNavigate, Navigate } from 'react-router-dom';
 import { useAuthStore } from '../../store/authStore';
-import { can, isSuperAdmin as isSuperAdminUser } from '../../utils/permissions';
+import { can, isSuperAdmin as isSuperAdminUser, canCorrectAttendance } from '../../utils/permissions';
 import { useState, useEffect, useRef } from 'react';
 import api from '../../services/api';
 import { 
@@ -36,6 +36,7 @@ import RoleList from '../../pages/Admin/Roles/RoleList';
 import RoleForm from '../../pages/Admin/Roles/RoleForm';
 import AccessControl from '../../pages/Admin/AccessControl';
 import ActivityLogsPage from '../../pages/Admin/ActivityLogsPage';
+import AttendanceCorrectionPage from '../../pages/Admin/AttendanceCorrectionPage';
 import PermissionList from '../../pages/Admin/Permissions/PermissionList';
 import PermissionForm from '../../pages/Admin/Permissions/PermissionForm';
 import { usePwaInstall } from '@/hooks/usePwaInstall';
@@ -310,6 +311,7 @@ export default function DashboardLayout() {
   const navSearchItems = menuCategories.flatMap((category) =>
     (category.items || [])
       .filter((item) => {
+        if (item.onlyForAttendanceCorrector) return canCorrectAttendance(user);
         if (item.hideForAdmin && isAdmin) return false;
         if (item.hideForPersonal && !hasRoleDashboard) return false;
         return canAccess(item.permissions);
@@ -377,6 +379,7 @@ export default function DashboardLayout() {
           <div className="px-3 space-y-6">
             {menuCategories.map((category, index) => {
               const visibleItems = category.items.filter((item) => {
+                if (item.onlyForAttendanceCorrector) return canCorrectAttendance(user);
                 if (item.hideForAdmin && isAdmin) return false;
                 if (item.hideForPersonal && !hasRoleDashboard) return false;
                 return canAccess(item.permissions);
@@ -757,6 +760,7 @@ export default function DashboardLayout() {
               <Route path="settings" element={<SettingsPage />} />
               <Route path="user-settings" element={<UserSettingsPage />} />
               <Route path="access-control" element={<AccessControl />} />
+              <Route path="attendance-correction" element={<AttendanceCorrectionPage />} />
               <Route path="activity-logs" element={<ActivityLogsPage />} />
               <Route path="permissions" element={<PermissionManagement />} />
               <Route path="roles" element={<RoleList />} />
