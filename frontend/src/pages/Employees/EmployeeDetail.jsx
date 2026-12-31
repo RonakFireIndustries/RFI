@@ -11,7 +11,7 @@ import { useDailyReportsStore } from '../../store/dailyReportStore';
 import { useLeaveBalanceStore } from '../../store/leaveBalanceStore';
 import DataTable from '../../components/Shared/DataTable';
 import ActivityLogTimeline from '../../components/Activity/ActivityLogTimeline';
-import { STORAGE_URL } from '../../services/api';
+import api, { STORAGE_URL } from '../../services/api';
 import { useSubmitGuard } from '../../hooks/useSubmitGuard';
 import { formatHoursOrDash } from '../../utils/duration';
 import EmployeeDocumentsPage from './documents/EmployeeDocumentsPage';
@@ -102,6 +102,38 @@ export default function EmployeeDetail() {
   const [selectedNewShiftId, setSelectedNewShiftId] = useState('');
   const [selectedCurrentShiftId, setSelectedCurrentShiftId] = useState('');
   const [shiftRemarks, setShiftRemarks] = useState('');
+
+  // Aadhaar verification
+  const [aadhaarInput, setAadhaarInput] = useState('');
+  const [aadhaarVerifying, setAadhaarVerifying] = useState(false);
+  const [aadhaarVerifyResult, setAadhaarVerifyResult] = useState(null);
+
+  const handleVerifyAadhaar = async () => {
+    const number = (aadhaarInput || selected?.aadhaar_number || '').trim();
+    if (!number) {
+      setAadhaarVerifyResult({ type: 'error', message: 'Enter an Aadhaar number to verify.' });
+      return;
+    }
+    setAadhaarVerifying(true);
+    setAadhaarVerifyResult(null);
+    try {
+      const res = await api.post('/employees/verify-aadhaar', {
+        aadhaar_number: number,
+        employee_id: selected?.id,
+      });
+      const data = res.data?.data;
+      setAadhaarVerifyResult({
+        type: 'success',
+        message: res.data?.message || 'Aadhaar number verified successfully.',
+        masked: data?.masked_number,
+      });
+    } catch (err) {
+      const msg = err.response?.data?.message || 'Aadhaar verification failed.';
+      setAadhaarVerifyResult({ type: 'error', message: msg });
+    } finally {
+      setAadhaarVerifying(false);
+    }
+  };
 
   useEffect(() => {
     fetchItem(id);
@@ -196,6 +228,8 @@ export default function EmployeeDetail() {
       fields: [
         { label: 'Profile Photo', render: (e) => e.photo_path ? <a href={`${STORAGE_URL}/${e.photo_path}`} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline font-semibold flex items-center gap-1">View Photo</a> : '-' },
         { label: 'Resume', render: (e) => e.resume_path ? <a href={`${STORAGE_URL}/${e.resume_path}`} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline font-semibold flex items-center gap-1">View Resume</a> : '-' },
+        { label: 'Aadhaar Number', render: (e) => e.aadhaar_number ? `XXXXXXXX${String(e.aadhaar_number).slice(-4)}` : '-' },
+        { label: 'Aadhaar Verification', render: (e) => e.aadhaar_verified_at ? <span className="inline-flex items-center gap-1 rounded-full bg-green-50 px-2 py-0.5 text-xs font-semibold text-green-700"><CheckCircle2 className="h-3.5 w-3.5" /> Verified</span> : (e.aadhaar_number ? <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-700"><AlertCircle className="h-3.5 w-3.5" /> Not verified</span> : '-') },
         { label: 'Aadhaar Card', render: (e) => e.aadhaar_path ? <a href={`${STORAGE_URL}/${e.aadhaar_path}`} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline font-semibold flex items-center gap-1">View Aadhaar</a> : '-' },
         { label: 'PAN Card', render: (e) => e.pan_path ? <a href={`${STORAGE_URL}/${e.pan_path}`} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline font-semibold flex items-center gap-1">View PAN</a> : '-' },
         { label: 'Offer Letter', render: (e) => e.offer_letter_path ? <a href={`${STORAGE_URL}/${e.offer_letter_path}`} target="_blank" rel="noopener noreferrer" className="text-primary hover:underline font-semibold flex items-center gap-1">View Offer Letter</a> : '-' },
@@ -453,6 +487,53 @@ export default function EmployeeDetail() {
               </div>
             </div>
           ))}
+
+          <div className="rounded-lg border border-gray-200 bg-white overflow-hidden shadow-sm">
+            <div className="border-b border-gray-200 bg-gray-50 px-5 py-3">
+              <h3 className="text-sm font-semibold text-gray-800 uppercase tracking-wider">Aadhaar Verification</h3>
+            </div>
+            <div className="p-5 space-y-4">
+              <p className="text-sm text-gray-600">
+                Verify the employee&apos;s Aadhaar number using format and checksum validation before saving it to the record.
+              </p>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                <div className="flex-1">
+                  <label className="block text-xs font-medium text-gray-500 mb-1">Aadhaar Number</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={12}
+                    value={aadhaarInput}
+                    onChange={(e) => setAadhaarInput(e.target.value.replace(/\D/g, '').slice(0, 12))}
+                    placeholder={selected?.aadhaar_number ? `Current: XXXXXXXX${String(selected.aadhaar_number).slice(-4)}` : 'Enter 12-digit Aadhaar number'}
+                    className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleVerifyAadhaar}
+                  disabled={aadhaarVerifying}
+                  className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-gray-300"
+                >
+                  {aadhaarVerifying ? 'Verifying...' : 'Verify Aadhaar'}
+                </button>
+              </div>
+              {aadhaarVerifyResult && (
+                <div className={`rounded-md px-3 py-2 text-sm ${aadhaarVerifyResult.type === 'success' ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-red-50 text-red-700 border border-red-200'}`}>
+                  <div className="flex items-center gap-2">
+                    {aadhaarVerifyResult.type === 'success' ? <CheckCircle2 className="h-4 w-4" /> : <AlertCircle className="h-4 w-4" />}
+                    <span>{aadhaarVerifyResult.message}</span>
+                  </div>
+                  {aadhaarVerifyResult.masked && (
+                    <div className="mt-1 text-xs">Masked Aadhaar: {aadhaarVerifyResult.masked}</div>
+                  )}
+                </div>
+              )}
+              <p className="text-xs text-gray-500">
+                Note: This checks number format and Verhoeff checksum and confirms it is not already used by another employee. For real-time UIDAI demographic/auth verification, integrate an approved KYC provider.
+              </p>
+            </div>
+          </div>
 
           {sections.map((section) => {
             const rows = valueAt(selected, section.path) || [];

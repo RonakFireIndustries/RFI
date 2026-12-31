@@ -36,6 +36,8 @@ class EmployeeResource extends JsonResource
             'legal_proceedings_status' => (bool)$this->legal_proceedings_status,
             'resume_path' => $this->resume_path,
             'aadhaar_path' => $this->aadhaar_path,
+            'aadhaar_number' => $this->aadhaar_number,
+            'aadhaar_verified_at' => $this->aadhaar_verified_at,
             'pan_path' => $this->pan_path,
             'offer_letter_path' => $this->offer_letter_path,
 

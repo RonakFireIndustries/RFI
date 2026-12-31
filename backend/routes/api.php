@@ -113,6 +113,7 @@ Route::prefix('v1')->group(function () {
     Route::post('/access-control/users/{user}/permissions/revoke', [AccessControlController::class, 'revokePermission']);
     Route::put('/access-control/users/{user}/dashboard', [AccessControlController::class, 'updateDashboard']);
 
+    Route::post('employees/verify-aadhaar', [\App\Http\Controllers\Api\V1\EmployeeController::class, 'verifyAadhaar']);
     Route::apiResource('employees', \App\Http\Controllers\Api\V1\EmployeeController::class);
     Route::get('employees/{employee}/subordinates', [\App\Http\Controllers\Api\V1\EmployeeController::class, 'subordinates']);
     Route::get('employees/{employee}/manager', [\App\Http\Controllers\Api\V1\EmployeeController::class, 'manager']);

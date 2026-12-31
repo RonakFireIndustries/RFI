@@ -81,6 +81,7 @@ export default function EmployeesPage() {
         { type: 'heading', label: 'Documents (Uploads)', fullWidth: true },
         { name: 'photo', label: 'Profile Photo', type: 'file', accept: 'image/*' },
         { name: 'resume', label: 'Resume', type: 'file', accept: '.pdf,.doc,.docx' },
+        { name: 'aadhaar_number', label: 'Aadhaar Number (12 digits)', placeholder: 'Enter 12-digit Aadhaar number', emptyAsNull: true },
         { name: 'aadhaar', label: 'Aadhaar Card', type: 'file', accept: '.pdf,image/*' },
         { name: 'pan', label: 'PAN Card', type: 'file', accept: '.pdf,image/*' },
         { name: 'offer_letter', label: 'Offer Letter', type: 'file', accept: '.pdf' },

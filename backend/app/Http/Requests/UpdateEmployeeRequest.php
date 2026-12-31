@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Rules\ValidAadhaar;
 use Illuminate\Foundation\Http\FormRequest;
 
 class UpdateEmployeeRequest extends FormRequest
@@ -56,6 +57,7 @@ class UpdateEmployeeRequest extends FormRequest
 
             'photo' => 'nullable|file|mimes:jpeg,png,jpg|max:5120',
             'resume' => 'nullable|file|mimes:pdf,doc,docx|max:5120',
+            'aadhaar_number' => ['nullable', 'string', 'size:12', 'unique:employees,aadhaar_number,' . $employeeId, new ValidAadhaar],
             'aadhaar' => 'nullable|file|mimes:pdf,jpeg,png,jpg|max:5120',
             'pan' => 'nullable|file|mimes:pdf,jpeg,png,jpg|max:5120',
             'offer_letter' => 'nullable|file|mimes:pdf|max:5120',

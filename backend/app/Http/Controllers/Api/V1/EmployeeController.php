@@ -8,6 +8,7 @@ use App\Services\EmployeeService;
 use App\Http\Requests\StoreEmployeeRequest;
 use App\Http\Requests\UpdateEmployeeRequest;
 use App\Http\Resources\EmployeeResource;
+use App\Rules\ValidAadhaar;
 use App\Traits\ApiResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\JsonResponse;
@@ -113,6 +114,56 @@ class EmployeeController extends Controller
 
         return $this->success('Manager retrieved successfully', [
             'manager' => $manager
+        ]);
+    }
+
+    public function verifyAadhaar(Request $request): JsonResponse
+    {
+        $this->authorize('employees.view');
+
+        $request->validate([
+            'aadhaar_number' => ['required', 'string', 'size:12'],
+            'employee_id' => ['nullable', 'integer', 'exists:employees,id'],
+        ]);
+
+        $number = preg_replace('/\s+/', '', (string) $request->input('aadhaar_number'));
+
+        if (!ValidAadhaar::isValid($number)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Invalid Aadhaar number. Please check the 12-digit number.',
+                'data' => [
+                    'valid' => false,
+                    'aadhaar_number' => $number,
+                ],
+            ], 422);
+        }
+
+        $duplicateQuery = Employee::where('aadhaar_number', $number);
+        if ($request->filled('employee_id')) {
+            $duplicateQuery->where('id', '!=', $request->integer('employee_id'));
+        }
+        $duplicate = $duplicateQuery->first();
+
+        if ($duplicate) {
+            return response()->json([
+                'success' => false,
+                'message' => 'This Aadhaar number is already assigned to another employee.',
+                'data' => [
+                    'valid' => false,
+                    'duplicate' => true,
+                    'aadhaar_number' => $number,
+                ],
+            ], 422);
+        }
+
+        $masked = str_repeat('X', 8) . substr($number, -4);
+
+        return $this->success('Aadhaar number verified successfully.', [
+            'valid' => true,
+            'aadhaar_number' => $number,
+            'masked_number' => $masked,
+            'verified_at' => now()->toISOString(),
         ]);
     }
 }

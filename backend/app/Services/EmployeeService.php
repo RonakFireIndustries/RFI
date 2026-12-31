@@ -63,6 +63,7 @@ class EmployeeService
     public function createEmployee(array $data): array
     {
         $this->processUploads($data);
+        $this->applyAadhaarVerification($data);
 
         [$employee, $credentials] = DB::transaction(function () use ($data) {
             $employee = Employee::create($data);
@@ -188,6 +189,7 @@ class EmployeeService
     public function updateEmployee(Employee $employee, array $data): Employee
     {
         $this->processUploads($data);
+        $this->applyAadhaarVerification($data, $employee);
 
         $employee->update($data);
 
@@ -210,6 +212,38 @@ class EmployeeService
         $baseline = config('access.baseline', []);
         $valid = \App\Models\Permission::whereIn('name', $baseline)->pluck('name')->all();
         $user->givePermissionTo($valid);
+    }
+
+    /**
+     * Mark Aadhaar as verified when a valid number is provided, or clear the
+     * verification when the number is removed/changed.
+     */
+    protected function applyAadhaarVerification(array &$data, ?Employee $employee = null): void
+    {
+        if (!array_key_exists('aadhaar_number', $data)) {
+            return;
+        }
+
+        $number = $data['aadhaar_number'];
+        if ($number === null || $number === '') {
+            $data['aadhaar_number'] = null;
+            $data['aadhaar_verified_at'] = null;
+            return;
+        }
+
+        $number = preg_replace('/\s+/', '', (string) $number);
+        $data['aadhaar_number'] = $number;
+
+        $existingNumber = $employee?->aadhaar_number;
+        $wasVerified = $employee?->aadhaar_verified_at !== null;
+
+        if ($existingNumber === $number && $wasVerified) {
+            // Keep existing verification timestamp.
+            unset($data['aadhaar_verified_at']);
+        } else {
+            // Number is new/changed and has already passed format+checksum validation.
+            $data['aadhaar_verified_at'] = now();
+        }
     }
 
     public function deleteEmployee(Employee $employee): void
