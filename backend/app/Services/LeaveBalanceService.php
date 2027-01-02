@@ -61,6 +61,19 @@ class LeaveBalanceService
             ->where('year', $year)
             ->first();
 
+        // If the year's balances were never initialized (e.g. new year rollover),
+        // create them on-demand. Balances reset each year with no carry-forward.
+        if (!$balance) {
+            $employee = Employee::find($employeeId);
+            if ($employee) {
+                $this->initializeBalances($employee, $year);
+            }
+            $balance = LeaveBalance::where('employee_id', $employeeId)
+                ->where('leave_type_id', $leaveTypeId)
+                ->where('year', $year)
+                ->first();
+        }
+
         if ($balance && $balance->remaining >= $days) {
             $balance->used += $days;
             $balance->remaining -= $days;
@@ -78,8 +91,8 @@ class LeaveBalanceService
             ->first();
 
         if ($balance) {
-            $balance->used -= $days;
-            $balance->remaining += $days;
+            $balance->used = max(0, (float) $balance->used - $days);
+            $balance->remaining = (float) $balance->allocated + (float) $balance->carry_forward - (float) $balance->used;
             $balance->save();
         }
     }

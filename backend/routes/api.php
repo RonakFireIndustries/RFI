@@ -437,6 +437,9 @@ Route::prefix('v1')->group(function () {
     Route::get('/my-leave-requests', [LeaveController::class, 'myLeaves']);
     Route::post('/my-leave-requests', [LeaveController::class, 'myStore']);
 
+    // My Leave Balances (employee self-service)
+    Route::get('/my-leave-balances', [LeaveBalanceController::class, 'myBalances']);
+
     // ==================== Sales & Building Survey Module ====================
 
     // Dashboard Stats

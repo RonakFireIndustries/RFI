@@ -3,7 +3,7 @@ import { Download, FileText, AlertTriangle, ShieldAlert, Loader2 } from 'lucide-
 import api from '../../../services/api';
 import { formatMoney } from '../../../utils/finance';
 import {
-  INPUT, LABEL, BTN_PRIMARY, BTN_SECONDARY, Panel, Field, ErrorBanner, Empty,
+  INPUT, LABEL, BTN_PRIMARY, BTN_SECONDARY, Panel, Field, ErrorBanner,
   SummaryTiles, TableHead, Amount, Cell, firstError, formatDate,
 } from './shared';
 
@@ -68,8 +68,9 @@ const Gstr1Report = () => {
   const params = useMemo(() => {
     const p = new URLSearchParams();
     if (filters.month) p.set('month', filters.month);
-    p.set('include_draft', filters.include_draft ? 'true' : 'false');
-    p.set('include_legacy', filters.include_legacy ? 'true' : 'false');
+    // Laravel's `boolean` rule accepts 1/0/'1'/'0' — NOT the strings 'true'/'false'.
+    p.set('include_draft', filters.include_draft ? '1' : '0');
+    p.set('include_legacy', filters.include_legacy ? '1' : '0');
     p.set('number_source', filters.number_source);
     return p.toString();
   }, [filters.month, filters.include_draft, filters.include_legacy, filters.number_source]);
@@ -275,22 +276,24 @@ const Gstr1Report = () => {
 
         {/* Section summary */}
         <div className="px-5 pb-5">
-          <TableHead columns={[
-            { label: 'Section', align: 'left' },
-            { label: 'Table', align: 'left' },
-            { label: 'Documents', align: 'right' },
-            { label: 'Rows', align: 'right' },
-          ]} />
-          <tbody className="divide-y divide-gray-100">
-            {sections.map((section) => (
-              <tr key={section.key} className="text-sm">
-                <Cell className="font-medium text-gray-700">{section.label}</Cell>
-                <Cell className="text-gray-500">{section.table}</Cell>
-                <Amount value={section.doc_count ?? 0} />
-                <Amount value={section.row_count ?? 0} />
-              </tr>
-            ))}
-          </tbody>
+          <table className="w-full text-sm">
+            <TableHead columns={[
+              { label: 'Section', align: 'left' },
+              { label: 'Table', align: 'left' },
+              { label: 'Documents', align: 'right' },
+              { label: 'Rows', align: 'right' },
+            ]} />
+            <tbody className="divide-y divide-gray-100">
+              {sections.map((section) => (
+                <tr key={section.key} className="text-sm">
+                  <Cell className="font-medium text-gray-700">{section.label}</Cell>
+                  <Cell className="text-gray-500">{section.table}</Cell>
+                  <Amount value={section.doc_count ?? 0} />
+                  <Amount value={section.row_count ?? 0} />
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
 
         {/* Downloads */}
@@ -402,7 +405,13 @@ const Gstr1Report = () => {
                     <Amount value={row.cess} />
                   </tr>
                 ))}
-                {rowsForKey('b2b').length === 0 && <Empty message="No B2B invoices." />}
+                {rowsForKey('b2b').length === 0 && (
+                  <tr>
+                    <td colSpan={8} className="px-4 py-10 text-center text-gray-500">
+                      No B2B invoices.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           )}
@@ -429,7 +438,13 @@ const Gstr1Report = () => {
                     <Amount value={row.cess} />
                   </tr>
                 ))}
-                {rowsForKey('b2cl').length === 0 && <Empty message="No B2CL invoices." />}
+                {rowsForKey('b2cl').length === 0 && (
+                  <tr>
+                    <td colSpan={7} className="px-4 py-10 text-center text-gray-500">
+                      No B2CL invoices.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           )}
@@ -458,7 +473,13 @@ const Gstr1Report = () => {
                     <Amount value={row.cess} />
                   </tr>
                 ))}
-                {rowsForKey('b2cs').length === 0 && <Empty message="No B2CS invoices." />}
+                {rowsForKey('b2cs').length === 0 && (
+                  <tr>
+                    <td colSpan={8} className="px-4 py-10 text-center text-gray-500">
+                      No B2CS invoices.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           )}
@@ -489,7 +510,13 @@ const Gstr1Report = () => {
                     <Amount value={row.cess} />
                   </tr>
                 ))}
-                {rowsForKey('cdnr').length === 0 && <Empty message="No registered credit/debit notes." />}
+                {rowsForKey('cdnr').length === 0 && (
+                  <tr>
+                    <td colSpan={9} className="px-4 py-10 text-center text-gray-500">
+                      No registered credit/debit notes.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           )}
@@ -518,7 +545,13 @@ const Gstr1Report = () => {
                     <Amount value={row.cess} />
                   </tr>
                 ))}
-                {rowsForKey('cdnur').length === 0 && <Empty message="No unregistered credit/debit notes." />}
+                {rowsForKey('cdnur').length === 0 && (
+                  <tr>
+                    <td colSpan={8} className="px-4 py-10 text-center text-gray-500">
+                      No unregistered credit/debit notes.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           )}
@@ -541,7 +574,13 @@ const Gstr1Report = () => {
                     <Amount value={row.ngsup_amt} />
                   </tr>
                 ))}
-                {rowsForKey('nil').length === 0 && <Empty message="No nil-rated supplies." />}
+                {rowsForKey('nil').length === 0 && (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-10 text-center text-gray-500">
+                      No nil-rated supplies.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           )}
@@ -576,7 +615,13 @@ const Gstr1Report = () => {
                     <Amount value={row.cess} />
                   </tr>
                 ))}
-                {rowsForKey('hsn_b2b').length === 0 && <Empty message="No B2B HSN lines." />}
+                {rowsForKey('hsn_b2b').length === 0 && (
+                  <tr>
+                    <td colSpan={11} className="px-4 py-10 text-center text-gray-500">
+                      No B2B HSN lines.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           )}
@@ -611,7 +656,13 @@ const Gstr1Report = () => {
                     <Amount value={row.cess} />
                   </tr>
                 ))}
-                {rowsForKey('hsn_b2c').length === 0 && <Empty message="No B2C HSN lines." />}
+                {rowsForKey('hsn_b2c').length === 0 && (
+                  <tr>
+                    <td colSpan={11} className="px-4 py-10 text-center text-gray-500">
+                      No B2C HSN lines.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           )}
@@ -636,7 +687,13 @@ const Gstr1Report = () => {
                     <Amount value={row.net_issue} />
                   </tr>
                 ))}
-                {rowsForKey('docs').length === 0 && <Empty message="No documents issued." />}
+                {rowsForKey('docs').length === 0 && (
+                  <tr>
+                    <td colSpan={6} className="px-4 py-10 text-center text-gray-500">
+                      No documents issued.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           )}

@@ -41,6 +41,31 @@ class LeaveBalanceController extends Controller
         ]);
     }
 
+    public function myBalances(Request $request): JsonResponse
+    {
+        $employee = $request->user()->employee;
+        if (!$employee) {
+            return $this->error('Employee profile not found', [], 404);
+        }
+
+        $year = (int) $request->input('year', date('Y'));
+
+        // Auto-initialize the current year's balances so leaves "refresh" each year.
+        // Balances are created from the leave type's annual allocation with no carry-forward.
+        $this->service->initializeBalances($employee, $year);
+
+        $balances = \App\Models\LeaveBalance::with(['leaveType'])
+            ->where('employee_id', $employee->id)
+            ->where('year', $year)
+            ->get();
+
+        return $this->success('My leave balances retrieved successfully', [
+            'leave_balances' => LeaveBalanceResource::collection($balances)->resolve($request),
+            'year' => $year,
+            'carry_forward_enabled' => false,
+        ]);
+    }
+
     public function initialize(Request $request, Employee $employee): JsonResponse
     {
         $this->authorize('leave.balance.view');
