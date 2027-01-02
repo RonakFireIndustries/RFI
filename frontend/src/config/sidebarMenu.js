@@ -90,6 +90,7 @@ export const menuCategories = [
       { name: 'Debit Note', path: '/dashboard/accounting/debit-note', icon: FileSpreadsheet, permissions: ['debit-notes.view'], keyHint: VOUCHER_KEYS['debit-note'] },
       { name: 'Bank Reconciliation', path: '/dashboard/accounting/bank-reconciliation', icon: Landmark, permissions: ['bank-reconciliation.view'] },
       { name: 'Financial Reports', path: '/dashboard/accounting/reports', icon: Calculator, permissions: ['finance-reports.view'] },
+      { name: 'GSTR-1', path: '/dashboard/accounting/reports/gstr-1', icon: FileSpreadsheet, permissions: ['finance-reports.view'] },
       { name: 'Financial Years', path: '/dashboard/accounting/financial-years', icon: CalendarRange, permissions: ['financial-years.view'] },
     ],
   },

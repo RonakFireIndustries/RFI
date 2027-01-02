@@ -105,28 +105,61 @@ export default function EmployeeDetail() {
 
   // Aadhaar verification
   const [aadhaarInput, setAadhaarInput] = useState('');
+  const [aadhaarZipFile, setAadhaarZipFile] = useState(null);
+  const [aadhaarShareCode, setAadhaarShareCode] = useState('');
   const [aadhaarVerifying, setAadhaarVerifying] = useState(false);
   const [aadhaarVerifyResult, setAadhaarVerifyResult] = useState(null);
 
   const handleVerifyAadhaar = async () => {
     const number = (aadhaarInput || selected?.aadhaar_number || '').trim();
-    if (!number) {
-      setAadhaarVerifyResult({ type: 'error', message: 'Enter an Aadhaar number to verify.' });
-      return;
+    const provider = (window.__env?.AADHAAR_VERIFICATION_PROVIDER || 'offline').toString().toLowerCase();
+
+    if (provider === 'offline') {
+      if (!aadhaarZipFile) {
+        setAadhaarVerifyResult({ type: 'error', message: 'Upload the UIDAI Offline e-KYC ZIP/XML file.' });
+        return;
+      }
+      if (!/^\d{4}$/.test(aadhaarShareCode)) {
+        setAadhaarVerifyResult({ type: 'error', message: 'Enter a valid 4-digit Share Code.' });
+        return;
+      }
+    } else {
+      if (!number) {
+        setAadhaarVerifyResult({ type: 'error', message: 'Enter an Aadhaar number to verify.' });
+        return;
+      }
     }
+
     setAadhaarVerifying(true);
     setAadhaarVerifyResult(null);
     try {
-      const res = await api.post('/employees/verify-aadhaar', {
-        aadhaar_number: number,
-        employee_id: selected?.id,
-      });
+      const formData = new FormData();
+      if (provider === 'offline') {
+        formData.append('aadhaar_ekyc_zip', aadhaarZipFile);
+        formData.append('aadhaar_share_code', aadhaarShareCode);
+        if (number) formData.append('aadhaar_number', number);
+      } else {
+        formData.append('aadhaar_number', number);
+      }
+      const res = await api.post(`/employees/${selected.id}/verify-aadhaar`, formData);
       const data = res.data?.data;
+      setAadhaarInput('');
+      setAadhaarZipFile(null);
+      setAadhaarShareCode('');
       setAadhaarVerifyResult({
         type: 'success',
-        message: res.data?.message || 'Aadhaar number verified successfully.',
-        masked: data?.masked_number,
+        message: res.data?.message || 'Aadhaar verified successfully.',
+        masked: data?.masked_aadhaar ?? (data?.employee?.aadhaar_number
+          ? `XXXXXXXX${String(data.employee.aadhaar_number).slice(-4)}`
+          : null),
+        name: data?.name,
+        dob: data?.dob,
+        gender: data?.gender,
+        address: data?.address,
+        provider: data?.provider,
+        lastFour: data?.last_four,
       });
+      await fetchItem(id);
     } catch (err) {
       const msg = err.response?.data?.message || 'Aadhaar verification failed.';
       setAadhaarVerifyResult({ type: 'error', message: msg });
@@ -494,29 +527,53 @@ export default function EmployeeDetail() {
             </div>
             <div className="p-5 space-y-4">
               <p className="text-sm text-gray-600">
-                Verify the employee&apos;s Aadhaar number using format and checksum validation before saving it to the record.
+                Verify the employee&apos;s Aadhaar via UIDAI Offline e-KYC. Download the share-code-protected Offline e-KYC ZIP from
+                <a href="https://myaadhaar.uidai.gov.in/" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">myaadhaar.uidai.gov.in</a>, then upload it with the 4-digit Share Code.
               </p>
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-                <div className="flex-1">
-                  <label className="block text-xs font-medium text-gray-500 mb-1">Aadhaar Number</label>
+              <div className="grid gap-3 sm:grid-cols-3 sm:items-end">
+                <div className="flex flex-col gap-1">
+                  <label className="block text-xs font-medium text-gray-500">Offline e-KYC File</label>
+                  <input
+                    type="file"
+                    accept=".zip,.xml"
+                    onChange={(e) => setAadhaarZipFile(e.target.files?.[0] ?? null)}
+                    className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="block text-xs font-medium text-gray-500">Share Code (4 digits)</label>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={4}
+                    value={aadhaarShareCode}
+                    onChange={(e) => setAadhaarShareCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                    placeholder="####"
+                    className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring"
+                  />
+                </div>
+                <div className="flex flex-col gap-1">
+                  <label className="block text-xs font-medium text-gray-500">Aadhaar Number (optional)</label>
                   <input
                     type="text"
                     inputMode="numeric"
                     maxLength={12}
                     value={aadhaarInput}
                     onChange={(e) => setAadhaarInput(e.target.value.replace(/\D/g, '').slice(0, 12))}
-                    placeholder={selected?.aadhaar_number ? `Current: XXXXXXXX${String(selected.aadhaar_number).slice(-4)}` : 'Enter 12-digit Aadhaar number'}
+                    placeholder={selected?.aadhaar_number ? `Current: XXXXXXXX${String(selected.aadhaar_number).slice(-4)}` : 'Enter 12-digit Aadhaar'}
                     className="w-full rounded-md border border-gray-300 px-3 py-2 text-sm focus:border-ring focus:outline-none focus:ring-1 focus:ring-ring"
                   />
                 </div>
-                <button
-                  type="button"
-                  onClick={handleVerifyAadhaar}
-                  disabled={aadhaarVerifying}
-                  className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-gray-300"
-                >
-                  {aadhaarVerifying ? 'Verifying...' : 'Verify Aadhaar'}
-                </button>
+                <div className="flex items-end">
+                  <button
+                    type="button"
+                    onClick={handleVerifyAadhaar}
+                    disabled={aadhaarVerifying}
+                    className="inline-flex items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-gray-300"
+                  >
+                    {aadhaarVerifying ? 'Verifying...' : 'Verify Aadhaar'}
+                  </button>
+                </div>
               </div>
               {aadhaarVerifyResult && (
                 <div className={`rounded-md px-3 py-2 text-sm ${aadhaarVerifyResult.type === 'success' ? 'bg-green-50 text-green-700 border border-green-200' : 'bg-red-50 text-red-700 border border-red-200'}`}>
@@ -527,10 +584,25 @@ export default function EmployeeDetail() {
                   {aadhaarVerifyResult.masked && (
                     <div className="mt-1 text-xs">Masked Aadhaar: {aadhaarVerifyResult.masked}</div>
                   )}
+                  {aadhaarVerifyResult.name && (
+                    <div className="mt-1 text-xs font-semibold">Name from UIDAI: {aadhaarVerifyResult.name}</div>
+                  )}
+                  {aadhaarVerifyResult.dob && (
+                    <div className="mt-1 text-xs">DOB: {aadhaarVerifyResult.dob}</div>
+                  )}
+                  {aadhaarVerifyResult.gender && (
+                    <div className="mt-1 text-xs">Gender: {aadhaarVerifyResult.gender}</div>
+                  )}
+                  {aadhaarVerifyResult.address && (
+                    <div className="mt-1 text-xs">Address: {aadhaarVerifyResult.address}</div>
+                  )}
+                  {aadhaarVerifyResult.provider && (
+                    <div className="mt-1 text-xs text-gray-500">Verified via: {aadhaarVerifyResult.provider}</div>
+                  )}
                 </div>
               )}
               <p className="text-xs text-gray-500">
-                Note: This checks number format and Verhoeff checksum and confirms it is not already used by another employee. For real-time UIDAI demographic/auth verification, integrate an approved KYC provider.
+                The ZIP/XML signature is verified locally against pinned UIDAI public certificates. No paid KYC provider is required.
               </p>
             </div>
           </div>

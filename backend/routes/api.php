@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -44,6 +44,7 @@ use App\Http\Controllers\Accounting\VoucherController;
 use App\Http\Controllers\Accounting\StockReceiptController;
 use App\Http\Controllers\Accounting\BankReconciliationController;
 use App\Http\Controllers\Accounting\AccountingReportController;
+use App\Http\Controllers\Accounting\Gstr1Controller;
 
 
 Route::prefix('v1')->group(function () {
@@ -114,6 +115,7 @@ Route::prefix('v1')->group(function () {
     Route::put('/access-control/users/{user}/dashboard', [AccessControlController::class, 'updateDashboard']);
 
     Route::post('employees/verify-aadhaar', [\App\Http\Controllers\Api\V1\EmployeeController::class, 'verifyAadhaar']);
+    Route::post('employees/{employee}/verify-aadhaar', [\App\Http\Controllers\Api\V1\EmployeeController::class, 'verifyAndSaveAadhaar']);
     Route::apiResource('employees', \App\Http\Controllers\Api\V1\EmployeeController::class);
     Route::get('employees/{employee}/subordinates', [\App\Http\Controllers\Api\V1\EmployeeController::class, 'subordinates']);
     Route::get('employees/{employee}/manager', [\App\Http\Controllers\Api\V1\EmployeeController::class, 'manager']);
@@ -350,6 +352,11 @@ Route::prefix('v1')->group(function () {
     Route::get('/accounting-reports/cash-bank-book', [AccountingReportController::class, 'cashBankBook']);
     Route::get('/accounting-reports/trial-balance', [AccountingReportController::class, 'trialBalance']);
     Route::get('/accounting-reports/receipt-breakdown', [AccountingReportController::class, 'receiptBreakdown']);
+
+    // GSTR-1 outward-supplies return (Excel + JSON for the GST Offline Tool / portal).
+    Route::get('/gstr1/preview', [Gstr1Controller::class, 'preview']);
+    Route::get('/gstr1/export/excel', [Gstr1Controller::class, 'exportExcel']);
+    Route::get('/gstr1/export/json', [Gstr1Controller::class, 'exportJson']);
 
     // Reports
     Route::get('/reports/sales', [ReportsController::class, 'salesReport']);

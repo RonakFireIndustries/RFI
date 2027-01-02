@@ -82,6 +82,14 @@ export default function EmployeesPage() {
         { name: 'photo', label: 'Profile Photo', type: 'file', accept: 'image/*' },
         { name: 'resume', label: 'Resume', type: 'file', accept: '.pdf,.doc,.docx' },
         { name: 'aadhaar_number', label: 'Aadhaar Number (12 digits)', placeholder: 'Enter 12-digit Aadhaar number', emptyAsNull: true },
+        { name: 'aadhaar_ekyc_zip', label: 'UIDAI Offline e-KYC (ZIP/XML)', type: 'file', accept: '.zip,.xml', hint: () => (
+          <div className="mt-1 text-xs text-gray-500">
+            Download the share-code-protected Offline e-KYC ZIP from <a href="https://myaadhaar.uidai.gov.in/" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">myaadhaar.uidai.gov.in</a>, then upload it here with the 4-digit Share Code below.
+          </div>
+        ) },
+        { name: 'aadhaar_share_code', label: 'Share Code (4 digits)', type: 'text', maxLength: 4, emptyAsNull: true, placeholder: '####', hint: () => (
+          <div className="mt-1 text-xs text-gray-500">Enter the 4-digit Share Code you set when downloading the Offline e-KYC.</div>
+        ) },
         { name: 'aadhaar', label: 'Aadhaar Card', type: 'file', accept: '.pdf,image/*' },
         { name: 'pan', label: 'PAN Card', type: 'file', accept: '.pdf,image/*' },
         { name: 'offer_letter', label: 'Offer Letter', type: 'file', accept: '.pdf' },

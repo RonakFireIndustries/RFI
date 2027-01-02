@@ -8,6 +8,7 @@ import BalanceSheetReport from './reports/BalanceSheetReport';
 import TrialBalanceReport from './reports/TrialBalanceReport';
 import CashBankBookReport from './reports/CashBankBookReport';
 import ReceiptBreakdownReport from './reports/ReceiptBreakdownReport';
+import Gstr1Report from './reports/Gstr1Report';
 
 /*
  * Financial report pack (slice 5). One route hosts all seven reports behind a
@@ -30,6 +31,7 @@ const TABS = [
   { key: 'trial-balance', label: 'Trial Balance', component: TrialBalanceReport },
   { key: 'cash-bank-book', label: 'Cash / Bank Book', component: CashBankBookReport },
   { key: 'receipt-breakdown', label: 'Receipt Breakdown', component: ReceiptBreakdownReport },
+  { key: 'gstr-1', label: 'GSTR-1', component: Gstr1Report },
 ];
 
 const DEFAULT_TAB = 'day-book';

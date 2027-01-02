@@ -61,6 +61,17 @@ class UpdateEmployeeRequest extends FormRequest
             'aadhaar' => 'nullable|file|mimes:pdf,jpeg,png,jpg|max:5120',
             'pan' => 'nullable|file|mimes:pdf,jpeg,png,jpg|max:5120',
             'offer_letter' => 'nullable|file|mimes:pdf|max:5120',
+
+            // UIDAI Offline e-KYC (share-code protected ZIP or extracted XML).
+            'aadhaar_ekyc_zip' => ['nullable', 'file', 'max:5120', 'required_with:aadhaar_share_code', function ($attribute, $value, $fail) {
+                if ($value instanceof \Illuminate\Http\UploadedFile) {
+                    $ext = strtolower(pathinfo($value->getClientOriginalName(), PATHINFO_EXTENSION));
+                    if (!in_array($ext, ['zip', 'xml'], true)) {
+                        $fail('The Offline e-KYC file must be a .zip or .xml file.');
+                    }
+                }
+            }],
+            'aadhaar_share_code' => ['nullable', 'string', 'regex:/^\d{4}$/', 'required_with:aadhaar_ekyc_zip'],
         ];
     }
 }
